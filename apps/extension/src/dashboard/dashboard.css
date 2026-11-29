@@ -234,3 +234,13 @@ body {
 .osx-roster table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .osx-roster th, .osx-roster td { padding: 4px 6px; border-bottom: 1px solid var(--osx-border); text-align: left; }
 .osx-roster select { max-width: 100%; }
+
+/* F1.3b: the Relay splits section of the Rosters tab. Tokens only, so Dark, Light and a custom accent all follow. */
+.osx-relay { margin-top: 14px; border-top: 1px solid var(--osx-border); padding-top: 8px; }
+.osx-relay h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
+.osx-relay-table { margin: 4px 0; }
+.osx-relay-entry { margin: 8px 0; padding: 6px 8px; border: 1px solid var(--osx-border); border-radius: var(--osx-radius); background: var(--osx-surface); }
+.osx-relay-entry p { margin: 0 0 4px; font-size: 12px; }
+.osx-relay-legs { margin: 0; padding-left: 20px; font-size: 12px; }
+.osx-relay-kept { color: var(--osx-fg-muted); }
+.osx-est { font-size: 11px; font-weight: 600; text-decoration: none; padding: 0 4px; border: 1px solid var(--osx-accent); border-radius: 4px; color: inherit; }

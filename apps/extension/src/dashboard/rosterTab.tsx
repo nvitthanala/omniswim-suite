@@ -16,7 +16,7 @@ import { CLASS_YEARS, classifyRoster, toSwimCloudId } from '../storage';
 import type { ClassYearCode, ClassYearOverrideRecord, RosterRecord, StorageRepo } from '../storage';
 import type { RosterFlow, RosterSaveState, SeasonList } from './rosterFlow';
 import { currentLabelOf, loadLiveStored } from './liveModel';
-import type { LiveStored } from './liveModel';
+import type { LiveLoader, LiveStored } from './liveModel';
 import { describeRequests, planRosterRequests } from './rosterPlan';
 import type { PlannedRosterRequest, RosterPlan, RosterSeasonChoice } from './rosterPlan';
 import { buildTeamView } from './rosterView';
@@ -24,6 +24,8 @@ import type { TeamRosterView } from './rosterView';
 import { meetKeyForSnapshot } from './meetKey';
 import { readFetchPosture, readRosterSeason, saveFetchPosture, saveRosterSeason } from './settingsStore';
 import type { RunState } from './fetchClient';
+import { RelaySplitsSection } from './relaySplitsSection';
+import type { SplitWindowFlow } from './splitWindowFlow';
 
 const GENDERS = { M: 'Men', F: 'Women' } as const;
 type Posture = 'off' | 'on-click';
@@ -198,9 +200,12 @@ export interface RosterTabProps {
   readonly flow: RosterFlow;
   readonly repoForMeet: () => Promise<StorageRepo>;
   readonly active: boolean;
+  /** F1.3b. With both `splitWindowFlow` and `loadLive`, the tab shows the Relay splits section. */
+  readonly splitWindowFlow?: SplitWindowFlow;
+  readonly loadLive?: LiveLoader;
 }
 
-export function RosterTab({ snapshot, flow, repoForMeet, active }: RosterTabProps): React.ReactElement {
+export function RosterTab({ snapshot, flow, repoForMeet, active, splitWindowFlow, loadLive }: RosterTabProps): React.ReactElement {
   const [, bump] = React.useReducer((n: number) => n + 1, 0);
   React.useEffect(() => flow.subscribe(bump), [flow]);
   // The stored choice for this meet; '' is Simulator (current). It is read from storage with the rosters, never held only here.
@@ -272,8 +277,10 @@ export function RosterTab({ snapshot, flow, repoForMeet, active }: RosterTabProp
     <section className="osx-roster" data-testid="roster-tab">
       <FetchControls flow={flow} seasons={seasons} choiceLabel={choiceLabel} onChoice={onChoice} posture={posture} onPosture={onPosture} plan={plan} run={run} save={save} onFetch={onFetch} />
       <p className="osx-status osx-status--warn" data-testid="roster-applies">{APPLIES}</p>
+      <p className="osx-roster-note" data-testid="roster-recorded">Save, saving a lineup and Accept record the roster season you chose here.</p>
       {message && <p className="osx-status osx-status--bad" role="alert" data-testid="roster-message">{message}</p>}
       <TeamList snapshot={snapshot} stored={stored} save={save} />
+      {splitWindowFlow && loadLive && <RelaySplitsSection snapshot={snapshot} flow={splitWindowFlow} loadLive={loadLive} repoForMeet={repoForMeet} active={active} posture={posture} seasons={seasons} rosterVersion={`${choiceLabel} ${save.kind === 'saved' ? save.runId : ''}`} />}
       <h3>Class years</h3>
       <label className="osx-roster-line">Team{' '}
         <select data-testid="roster-team" value={selectedTeam} onChange={(e) => setTeamId(e.currentTarget.value)}>

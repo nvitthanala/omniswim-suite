@@ -80,7 +80,7 @@ function DockedApp({ view, rosterNote }: { view: View; rosterNote: string | null
     { id: 'chart', label: 'Chart', render: ({ expanded, active }) => (scored ? <ChartTab view={scored} repoForMeet={repoForTags} expanded={expanded} active={active} /> : <WaitingNote view={view} />) },
     { id: 'build', label: 'Build', render: () => (scored ? <AutoBuilderPanel snapshot={scored.snapshot} repoForMeet={repoForTags} loadLive={liveLoader} solveLp={solveForAutoBuilder} undoStack={undoStackForDashboard} onStatus={postAutoBuildStatus} /> : <WaitingNote view={view} />) },
     { id: 'plan', label: 'Plan', render: () => (scored ? <SessionPlannerEditor snapshot={scored.snapshot} repoForMeet={repoForTags} subscribe={subscribeToPlanner} /> : <WaitingNote view={view} />) },
-    { id: 'rosters', label: 'Rosters', render: ({ active }) => (scored ? <RosterTab snapshot={scored.snapshot} flow={rosterFlow} repoForMeet={repoForTags} active={active} /> : <WaitingNote view={view} />) },
+    { id: 'rosters', label: 'Rosters', render: ({ active }) => (scored ? <RosterTab snapshot={scored.snapshot} flow={rosterFlow} repoForMeet={repoForTags} active={active} splitWindowFlow={splitWindowFlow} loadLive={liveLoader} /> : <WaitingNote view={view} />) },
     { id: 'save', label: 'Save', render: () => (scored ? <SaveTab view={scored} repoForMeet={repoForTags} loadLive={liveLoader} solveLp={solveForAutoBuilder} tabUrl={tabUrl} undo={async () => (await undoStackForDashboard()).undo()} undoStack={undoStackForDashboard} /> : <WaitingNote view={view} />) },
   ];
   return <DockedShell tabs={tabs} hostLabel="host: docked" onSize={postPanelSize} />;

@@ -117,7 +117,7 @@ function renderCutTags(doc: Document, state: ScorerTagStateMessage | null, open:
 
 function renderAthleteOutlook(doc: Document, state: ScorerTagStateMessage | null, open: boolean): HTMLElement {
   const details = doc.createElement('details'); details.open = open; details.dataset.osxAthleteOutlook = '';
-  const summary = doc.createElement('summary'); summary.textContent = 'Athlete outlook'; details.append(summary);
+  const summary = doc.createElement('summary'); summary.textContent = 'Swimmer outlook'; details.append(summary);
   const planner = state?.planner;
   if (!planner) { const pending = doc.createElement('p'); pending.textContent = 'Choose a session preset and scoring rules to calculate the outlook.'; details.append(pending); return details; }
   for (const warning of planner.violations) { const row = doc.createElement('p'); row.className = 'warning'; row.textContent = warning; details.append(row); }
