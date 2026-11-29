@@ -121,6 +121,9 @@ Asked after P1. The state file `docs/reference/REDESIGN_2026-10-25_STATE.json` (
 | R97 | A9: entries with no recorded time | Every mode may replace them; the proposal lists the removal with reason "replaced". User, 2026-11-05: "Allow, list as replaced". |
 | R98 | A10: Accept of a roster swap | Ask at Accept per swimmer, with "tag as non-scorer" preselected. User, 2026-11-05: "Ask each time, non-scorer preselected". |
 | R99 | A4: diver weight | A swimmer who swims any event (individual or relay) and also dives takes a full scoring spot. Only a swimmer whose every entry is diving takes `diverWeight` (1/3). This corrects `scoreMeet`, which counted a diver with an individual swim and no relay at 1/3. User, 2026-11-28: "if they do a swimming event and they also dive, they are counted as a full athlete. only diving is 1/3". |
+| R100 | E4: live check | The extension is loaded unpacked in Chrome. Run the live checks and confirm the loaded build matches HEAD. User, 2026-11-28: "its loaded, run the checks and make sure ive loaded the correct version into chrome". |
+| R101 | UB2: window leadoffs | The split window's relay leadoffs replace the page's leadoffs for a fetched team, not only the legs 2-4 splits. User, 2026-11-28: "Replace leadoffs too". A page leadoff the lineup still points at (an individual seed or a relay leg) is kept and listed, so no entry loses its seed (D7-F1_3B-SPEC.md, amendment 9). |
+| R102 | UB3: flyover scope | The flyover allowance is one global setting on the existing `flyoverAllowanceSec` key. User, 2026-11-28: "One global setting". |
 
 NSISC is the New South Intercollegiate Swim Conference. The repo's meet data
 labels its meet "New South Championships". It is not the Northern Sun

@@ -22,16 +22,42 @@ Still open, and they need the user:
 - **A6 (part 2, still open): the small-field 1650 session.** The results
   PDF prints no session times, so it cannot answer this. Morning or
   evening for a 1650 field of 8 or fewer?
-- **E4 needs one step from you:** load the extension in Chrome (Developer
-  mode, "Load unpacked", folder `apps/extension/dist`). Then I run the
-  live check (R89).
+- **E4 live checks need your hands (2026-11-28).** The extension is loaded
+  and the build is right (ID and path confirmed). Claude in Chrome cannot
+  drive a tab that holds the OmniSwim docked panel: its debugger and the
+  panel's iframe cannot share a tab. Run these in Chrome yourself and
+  report what you see. Turn Claude in Chrome off for these checks: with it
+  attached, the docked panel's iframe was missing, and that was not proven
+  to be our bug.
+  0. On `chrome://extensions`, click **Reload** on the OmniSwim card. The
+     `dist` folder now holds the R99 diver rule (the commit after
+     `ec6f2c84`).
+  1. Open `https://www.swimcloud.com/meetsimulator/?event=1|50|Y|1&teams=58`.
+     Add one opponent team. The docked OmniSwim panel appears on the page by
+     itself (the toolbar button opens a full dashboard tab instead).
+     Expected: the page panel's first line changes from "Waiting for
+     simulator results" to "Matches SwimCloud" or "N differing events".
+     That is the only check of parity on the real page. If the docked panel
+     never appears, tell me.
+  2. **Check 12 (roster season refresh).** In the panel, open the
+     **Rosters** tab. Under **Roster season**, choose `2025-2026`. Expected,
+     without a page reload: the Score tab's note and the page panel's
+     **Athlete outlook** update. Then choose **Simulator (current)** again.
+  3. **Check 9 (roster fetch from the extension).** In **Rosters**, tick
+     **Allow these requests when I click Fetch**. Click **Fetch rosters**.
+     Expected: one request about every 3 seconds, a status per team, and no
+     Cloudflare page. If a challenge or a 403 appears, stop and tell me.
+     Untick the box afterwards.
+  4. **Planner check.** Choose the NSISC rule preset and a session preset.
+     Expected: the page panel's outlook fills in, and the orange "Choose
+     the meet's OmniSwim rule preset" note goes away.
 - **Cursor needs one sign-in:** Orca now starts Cursor Agent, but its
   terminal asks for a browser sign-in. Sign in once in an Orca Cursor
   terminal, then Cursor can review Claude's work again (R83).
 
 Answered (do not ask again): A1 R90, A2 R91, A3 R92, A4 R99, A5 R93, A6 R94,
 A7 R95, A8 R96, A9 R97, A10 R98, D1 R84, D2 R85, D3 R86, D4 R87, D5 R88,
-E4 R89. On their defaults (ask only if a build needs a different answer):
+E4 R89 and R100, UB2 R101, UB3 R102. On their defaults (ask only if a build needs a different answer):
 B1-B3, C1, E1-E3, F1-F4, G1-G2, I1-I3.
 
 ## A. AutoBuilder (plans/2026-10-25/D5-AUTOBUILDER.md section 14)
@@ -276,3 +302,15 @@ need U1.
   too? Default: yes. Scores do not change; report class years fill in.
   Applies to Accept too (2026-11-06): with a past roster season chosen,
   the AutoBuilder still proposes, but Accept refuses to store the lineup.
+- **UB1 (new, 2026-11-28, F1.3b).** Where does the relay split readout
+  live? Default: a "Relay splits" section in the Rosters tab, not a new
+  Relays tab (plans/2026-10-25/D7-F1_3B-SPEC.md section 4).
+- **UB2 (answered: R101, replace them).** Merge the fetched window's relay
+  leadoffs into the model? Was default: no. D7 section 5 says replace them, but
+  a leadoff can seed an individual entry (`adapt.ts:391-393`).
+- **UB3 (answered: R102, global).** Is the flyover allowance per meet?
+  Default: no. It stays one global setting (`flyoverAllowanceSec`).
+- **UB4 (new, 2026-11-28, F1.3b).** Which split window lengths does the
+  Rosters tab offer? Default: 1, 2 or 3 seasons; 2 when unset.
+- **UB5 (new, 2026-11-28, F1.3b).** Show the "include converted swims"
+  toggle now? Default: no. It has no effect until F1.2 lands.
