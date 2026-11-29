@@ -256,14 +256,54 @@
           "afterC": "add a split-window step to E4 (reload, tick posture, fetch default 2 seasons, report statuses, stop on challenge/403); step 0 names the final commit"
         },
         "F1.2": {
-          "status": "architect spec next",
+          "status": "in progress",
           "mustInclude": [
             "relay readout: a converted split shows both its recorded time and its yards time (spec section 4); today relaySplitsSection shows only the yards time"
           ],
-          "decision": "R103: per-swimmer route via /api/swimmers/{id}/profile_fastest_times/"
+          "decision": "R103: per-swimmer route via /api/swimmers/{id}/profile_fastest_times/",
+          "spec": "plans/2026-10-25/D7-F1_2-SPEC.md (architect + lead amendments 1-6)",
+          "subSlices": [
+            {
+              "id": "a+a1",
+              "agent": "executor",
+              "scope": "shared/fetchProtocol.ts, overlay/fetchQueue.ts, packages/swimcloud/src/browser/{swimmerBests,lcmMerge,index}.ts, engine results.ts (relayLegReadout recorded)",
+              "status": "in progress",
+              "mustInclude": [
+                "real-data parse check over local captures (counts only, nothing committed)"
+              ]
+            },
+            {
+              "id": "b1",
+              "agent": "executor",
+              "scope": "storage/{schema,validate}.ts, settingsStore.ts, autoBuilderRequest.ts",
+              "status": "in progress",
+              "mustInclude": [
+                "lcmToScyProblem looks up builtin by record id+version",
+                "readLiveSourcing: includeConvertedSwims and lcmToScy from one read"
+              ]
+            },
+            {
+              "id": "b2",
+              "agent": "executor",
+              "scope": "dashboard/lcmBestsPlan.ts, lcmBestsFlow.ts, liveModel.ts, main.tsx",
+              "status": "pending"
+            },
+            {
+              "id": "c",
+              "agent": "worker",
+              "scope": "lcmSwimsSection.tsx, rosterTab.tsx, relaySplitsSection.tsx, CSS",
+              "status": "pending",
+              "mustInclude": [
+                "converted split shows recorded + yards time"
+              ]
+            }
+          ]
         },
         "F1.1": {
-          "status": "pending"
+          "status": "pending",
+          "mustInclude": [
+            "the LCM window filter (F1.2) uses the effective record range once F1.1 widens it"
+          ]
         },
         "F1.3a-followup": {
           "status": "done",
@@ -345,7 +385,8 @@
     "followUps2026_11_29": [
       "harness flake: 3 failures on 2 different steps (s3-workers.spec.ts:861 variant 1; panel-chart toBeVisible), each only while other jobs ran; always passes alone; CI green. Run the harness alone.",
       "harness theme sweep opens 5 of 6 docked tabs; the Rosters tab (incl. Relay splits) has never been checked visually",
-      "dashboard shows raw eventKey labels (relay readout, changed legs, roster-removed list); no event display-name helper in apps/extension (engine lib has formatCompactEventLabel, frozen)"
+      "dashboard shows raw eventKey labels (relay readout, changed legs, roster-removed list); no event display-name helper in apps/extension (engine lib has formatCompactEventLabel, frozen)",
+      "an individual entry with a null seed re-resolves silently once a reload drops its lcm: swims (F1.2 architect finding); any future stored-lineup re-score must check builtUnder.lcmBests"
     ]
   },
   "decisions": "plans/2026-10-25/README.md#decisions-user-2026-10-25",
