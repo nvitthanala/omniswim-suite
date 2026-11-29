@@ -31,8 +31,6 @@ import type { LiveLoader } from './liveModel';
 const NOT_LOADED_AGAIN = 'SwimCloud has not loaded the simulator results, so the proposal cannot be re-scored. Run the AutoBuilder again.';
 /** The live model of the run is not the live model now. */
 const LIVE_CHANGED = 'The roster season, a stored roster or a class year changed after this run. Run the AutoBuilder again.';
-/** Accept saves a lineup and cannot record the roster season it was built under. The Save tab says the same of snapshots. */
-export const SEASON_ACCEPT_REFUSED = 'Accept saves a lineup, and a saved lineup cannot record a roster season yet. Choose Simulator (current) and run the AutoBuilder again.';
 
 /** What Accept writes for a swimmer the proposal takes off the scoring roster (user question A10). */
 export type RemoveChoice = 'non-scorer' | 'delete';
@@ -123,8 +121,6 @@ export async function verifyProposal(tagged: TaggedResult, proposal: AutoBuildPr
     if (loaded.kind === 'error') return { ok: false, reason: `The simulator could not be read again: ${loaded.reason}` };
     // The roster season, a stored roster or a class year changed since the run: the request was built from another model.
     if (loaded.live.key !== inputs.liveKey) return { ok: false, reason: LIVE_CHANGED };
-    // Accept saves a lineup, and `builtUnder` cannot record a roster season yet (user question U14, F1.3b). Build still ran and showed its proposal.
-    if (loaded.live.choice.kind === 'season') return { ok: false, reason: SEASON_ACCEPT_REFUSED };
     suggestions = await suggestOpponentRosters(loaded.live, inputs.ownTeamId, inputs.coachTags, inputs.rulePreset, deps.solveLp);
   } catch (cause) {
     return { ok: false, reason: `Could not re-suggest the opponent rosters: ${cause instanceof Error ? cause.message : String(cause)}` };
@@ -297,6 +293,8 @@ export async function acceptProposal(tagged: TaggedResult, choices: ReadonlyMap<
       ...(inputs.ruleRev === undefined ? {} : { rulePresetRev: inputs.ruleRev }),
       rulePresetValues: inputs.rulePreset,
       ...(inputs.sessionRef === undefined || inputs.sessionPreset === undefined ? {} : { sessionPreset: inputs.sessionRef, sessionPresetValues: inputs.sessionPreset }),
+      // Captured at Run time: the lineup records what the proposal was scored under. The two key checks prove the live model still matches.
+      ...inputs.builtUnder,
     },
   };
   // The tag revs are read here, so a tag that changes after this read makes putMany refuse the whole batch.

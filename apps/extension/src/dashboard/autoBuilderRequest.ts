@@ -27,7 +27,7 @@ import type {
 } from '@omniswim/engine';
 import type { AutoBuildWireRequest } from '../shared/autobuilderProtocol';
 import { readScorerOwnTeam, readScorerRulePreset, readSessionLoadPreference, readSessionPreset, resolveRulePreset } from '../storage';
-import type { PresetRef, StorageRepo } from '../storage';
+import type { BuiltUnderRecorded, PresetRef, StorageRepo } from '../storage';
 import { suggestedTags, suggestOpponentRosters } from './suggestedRosters';
 import type { SuggestedRosterState } from './suggestedRosters';
 import { partitionTags, snapshotKey } from './liveModel';
@@ -108,6 +108,25 @@ export interface Names {
   team(id: string): string;
 }
 
+/**
+ * The three `builtUnder` fields a saved lineup or snapshot records (F1.3b, D7 section 3), read from the live model. Save, Save lineup and Accept
+ * all call it, so they write the same fields. `sourcing` is the live model's own object, not a copy: a test compares them with `toBe`.
+ * `relaySplits` is `record-range` until the split window merge is wired into the live model (F1.3b b2).
+ */
+export function builtUnderOf(live: LiveModel): BuiltUnderRecorded {
+  const { sourcing } = live;
+  // The storage type has no LCM preset. The validator refuses one, and so does this: no record is built that storage would refuse.
+  if (sourcing.lcmToScy !== null) throw new RangeError('F1.2: needs checkProvenanceSources');
+  return {
+    sourcing: sourcing as BuiltUnderRecorded['sourcing'],
+    rosterSeason:
+      live.choice.kind === 'season'
+        ? { kind: 'season', label: live.choice.label, teams: Object.fromEntries(live.enrichment.teams.map((t) => [String(t.teamId), t.status])) }
+        : { kind: 'simulator-current' },
+    relaySplits: { kind: 'record-range' },
+  };
+}
+
 /** Everything a run used besides the controls. Accept compares it with the store again. */
 export interface RunInputs {
   readonly meetKey: string;
@@ -123,6 +142,11 @@ export interface RunInputs {
   readonly names: Names;
   /** `LiveModel.key` of the model the request was built from. Accept refuses when the live model has another key now. */
   readonly liveKey: string;
+  /**
+   * What the run was built under, captured at Run time (F1.3b). `builtUnder.sourcing` is the same object as `request.sourcing`. Accept writes it, so the
+   * saved lineup records the sourcing and roster season the proposal was scored under, not the ones at Accept.
+   */
+  readonly builtUnder: BuiltUnderRecorded;
 }
 
 export type PreparedRequest =
@@ -213,6 +237,7 @@ export async function prepareRequest(args: { live: LiveModel; repo: StorageRepo;
     coachTags,
     names: namesOf(lineup.display),
     liveKey: live.key,
+    builtUnder: builtUnderOf(live),
   };
   return { kind: 'ready', request, inputs, suggestions, droppedTags: notMember };
 }

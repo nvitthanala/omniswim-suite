@@ -13,7 +13,7 @@
  * has no row. No type here has a default that stands in for a missing competition value.
  */
 import type { DBSchema, IndexNames, StoreKey, StoreNames, StoreValue } from 'idb';
-import type { Gender, IsoTime as EngineIsoTime, Lineup, LoadPreference, MeetSwimmer, RulePreset, SessionPreset, ScorerTag, ReportFacts, RivalRef } from '@omniswim/engine';
+import type { FlyoverSetting, Gender, IsoTime as EngineIsoTime, Lineup, LoadPreference, MeetSwimmer, RulePreset, SessionPreset, ScorerTag, ReportFacts, RivalRef } from '@omniswim/engine';
 
 export const DB_NAME = 'omniswim';
 export const DB_VERSION = 2;
@@ -95,6 +95,48 @@ export interface TagRecord {
   readonly rev: Rev;
   readonly updatedAt: IsoTime;
 }
+/**
+ * The roster status of one team under a roster season (F1.3b). The literals repeat the swimcloud `TeamRosterStatus`; this folder imports nothing from
+ * the dashboard or the swimcloud package (amendment 7), and `tests/extensionBuiltUnder.test.ts` checks the two stay assignable.
+ */
+export const ROSTER_TEAM_STATUSES = ['not-loaded', 'verified-empty', 'members', 'id-join-suspect'] as const;
+export type RosterTeamStatus = (typeof ROSTER_TEAM_STATUSES)[number];
+
+/** What a fetched split window did to one team (F1.3b amendments 9 to 12). Every key of the swimcloud `SplitWindowCounts` is here. */
+export interface RelaySplitWindowCounts {
+  /** `YYYY-MM-DD`. */
+  readonly from: string;
+  readonly to: string;
+  readonly splits: number;
+  readonly leadoffs: number;
+  readonly skippedLeadoffs: number;
+  readonly removedLeadoffs: number;
+  readonly keptLeadoffs: readonly string[];
+  readonly keptSplits: readonly string[];
+}
+/** The persisted twin of the swimcloud `SplitWindowStatus`. Both directions must stay assignable (a test checks). */
+export type RelaySplitTeamStatus =
+  | { readonly kind: 'record-range' }
+  | ({ readonly kind: 'window' } & RelaySplitWindowCounts)
+  | ({ readonly kind: 'window-empty' } & RelaySplitWindowCounts)
+  | { readonly kind: 'refused'; readonly reason: string };
+
+/**
+ * What a saved lineup or snapshot was built under, beyond the rules and the schedule (F1.3b, D7 section 3). Every field is optional on a stored
+ * record: an absent field means "not recorded" (a record saved before F1.3b). No reader may turn an absent field into the simulator sourcing or
+ * into Simulator (current). A record saved now always writes all three.
+ */
+export interface BuiltUnderRecorded {
+  /** `lcmToScy` is `null` until F1.2 lands; the validator refuses anything else. */
+  readonly sourcing: { readonly includeConvertedSwims: boolean; readonly lcmToScy: null; readonly flyover: FlyoverSetting };
+  readonly rosterSeason:
+    | { readonly kind: 'simulator-current' }
+    | { readonly kind: 'season'; readonly label: string; readonly teams: Readonly<Record<string, RosterTeamStatus>> };
+  readonly relaySplits:
+    | { readonly kind: 'record-range' }
+    | { readonly kind: 'window'; readonly from: string; readonly to: string; readonly teams: Readonly<Record<string, RelaySplitTeamStatus>> };
+}
+
 export interface LineupRecord extends Versioned<Lineup>, Edited {
   readonly lineupId: string;
   readonly meetKey: string;
@@ -110,7 +152,7 @@ export interface LineupRecord extends Versioned<Lineup>, Edited {
     readonly sessionPreset?: PresetRef;
     readonly sessionPresetRev?: Rev;
     readonly sessionPresetValues?: SessionPreset;
-  };
+  } & Partial<BuiltUnderRecorded>;
   /** Snapshot only. SwimCloud-derived (D2 Results). */
   readonly results?: unknown;
   /** Absent means tags were not recorded. */
@@ -190,6 +232,10 @@ export interface SettingsMap {
    * means 'Simulator (current)'. No default is written and the database version does not change.
    */
   rosterSeasonsByMeet: Readonly<Record<string, string>>;
+  /** Split window length in seasons per simulator meet (F1.3b). Absent means 2. */
+  splitWindowSeasonsByMeet: Readonly<Record<string, 1 | 2 | 3>>;
+  /** Count converted swims per simulator meet (F1.2). Absent means off. No control shows it yet, and the sourcing carries `lcmToScy: null`. */
+  includeConvertedSwimsByMeet: Readonly<Record<string, boolean>>;
 }
 export interface SettingRecord<K extends keyof SettingsMap = keyof SettingsMap> {
   readonly key: K;

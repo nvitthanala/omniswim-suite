@@ -103,8 +103,9 @@ export { loadStored as loadLiveStored, currentLabelOf };  // moved here from ros
   `suggestedRosters.ts:31` go.
 - **`buildSnapshotRecord`:**
   - It calls `deps.loadLive` once.
-  - In season mode it refuses: "Saved snapshots cannot record a roster
-    season yet."
+  - ~~In season mode it refuses: "Saved snapshots cannot record a roster
+    season yet."~~ Lifted 2026-11-28 by F1.3b b1: `builtUnder` records the
+    season (`D7-F1_3B-SPEC.md` section 5).
   - Otherwise `results = scoreMeet(live.model, live.lineup, [],
     requireComplete(live.adapted.preset.preset), live.sourcing)`,
     `payload = live.lineup`, and `facts = captureReportFacts(live.model,

@@ -23,13 +23,13 @@
  * and `validateLineup` below check shape only (keys, types, enums). Replace them with the engine
  * parsers when P5 lands.
  */
-import { entryKey, isDivingEvent, parseReportFacts, parseRulePreset, parseSessionPreset, parseTimeText, RulePresetError } from '@omniswim/engine';
+import { entryKey, flyoverFromSeconds, isDivingEvent, parseReportFacts, parseRulePreset, parseSessionPreset, parseTimeText, RulePresetError } from '@omniswim/engine';
 import type { RulePreset, SessionPreset } from '@omniswim/engine';
 import { parseLoadPreference } from './sessionPreference';
 import { InvalidRecordError } from './errors';
 import type { ValidationIssue } from './errors';
 import { publishedSourceProblem, toolArchiveProblem } from './sourceManifests';
-import { CLASS_YEARS, PAYLOAD_VERSION } from './schema';
+import { CLASS_YEARS, PAYLOAD_VERSION, ROSTER_TEAM_STATUSES } from './schema';
 import type { SettingsMap, UserStore } from './schema';
 
 /** Internal: thrown by a check, caught by `validateRecord`. */
@@ -137,6 +137,22 @@ function gender(raw: unknown, path: string): void {
 function rev(raw: unknown, path: string): void {
   int(raw, path, 1);
 }
+function bool(raw: unknown, path: string): boolean {
+  if (typeof raw !== 'boolean') return fail(path, 'expected true or false');
+  return raw;
+}
+/** `YYYY-MM-DD`, and a day that exists in its month (no 2026-02-30). */
+function isoDate(raw: unknown, path: string): string {
+  const text = str(raw, path);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (m === null) return fail(path, 'not a date (YYYY-MM-DD)');
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const at = new Date(Date.UTC(y, mo - 1, d));
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== mo - 1 || at.getUTCDate() !== d) return fail(path, 'not a real date');
+  return text;
+}
+/** A season label such as `2025-2026`. */
+const SEASON_LABEL = /^\d{4}-\d{4}$/;
 
 /* -------------------------------------------------------------------------- */
 /* Shared pieces                                                              */
@@ -357,8 +373,12 @@ const SETTING_VALUES: { readonly [K in keyof SettingsMap]: (v: unknown, path: st
   cutCloseThresholdPct: (v, p) => {
     if (finite(v, p) < 0) fail(p, 'a threshold cannot be negative');
   },
-  // No bound: no source states a range for the flyover allowance (R14).
-  flyoverAllowanceSec: (v, p) => void finite(v, p),
+  // No range: no source states one for the flyover allowance (R14). The engine decides what a value may be: whole hundredths, not negative.
+  // A value the sourcing cannot read would throw in `readLiveSourcing`, so it is refused here.
+  flyoverAllowanceSec: (v, p) => {
+    const sec = finite(v, p);
+    try { flyoverFromSeconds(sec); } catch (error) { fail(p, error instanceof Error ? error.message : String(error)); }
+  },
   fetchPosture: (v, p) => void oneOf(v, p, ['off', 'on-click'] as const),
   scorerOwnTeamsByMeet: (v, p) => {
     const map = isObj(v) ? v : fail(p, 'expected an object keyed by meet key');
@@ -396,10 +416,95 @@ const SETTING_VALUES: { readonly [K in keyof SettingsMap]: (v: unknown, path: st
     const map = isObj(v) ? v : fail(p, 'expected an object keyed by meet key');
     for (const [meetKey, label] of Object.entries(map)) {
       str(meetKey, `${p} key`);
-      if (typeof label !== 'string' || !/^\d{4}-\d{4}$/.test(label)) fail(`${p}.${meetKey}`, 'expected a season label such as 2025-2026');
+      if (typeof label !== 'string' || !SEASON_LABEL.test(label)) fail(`${p}.${meetKey}`, 'expected a season label such as 2025-2026');
+    }
+  },
+  splitWindowSeasonsByMeet: (v, p) => {
+    const map = isObj(v) ? v : fail(p, 'expected an object keyed by meet key');
+    for (const [meetKey, n] of Object.entries(map)) {
+      str(meetKey, `${p} key`);
+      if (n !== 1 && n !== 2 && n !== 3) fail(`${p}.${meetKey}`, 'expected 1, 2 or 3 seasons');
+    }
+  },
+  includeConvertedSwimsByMeet: (v, p) => {
+    const map = isObj(v) ? v : fail(p, 'expected an object keyed by meet key');
+    for (const [meetKey, on] of Object.entries(map)) {
+      str(meetKey, `${p} key`);
+      bool(on, `${p}.${meetKey}`);
     }
   },
 };
+
+/* -------------------------------------------------------------------------- */
+/* builtUnder (F1.3b)                                                         */
+/* -------------------------------------------------------------------------- */
+
+function builtUnderSourcing(raw: unknown, path: string): void {
+  const o = keys(raw, path, ['includeConvertedSwims', 'lcmToScy', 'flyover']);
+  bool(o.includeConvertedSwims, `${path}.includeConvertedSwims`);
+  if (o.lcmToScy !== null) fail(`${path}.lcmToScy`, 'F1.2: needs checkProvenanceSources');
+  const f = isObj(o.flyover) ? o.flyover : fail(`${path}.flyover`, 'expected an object');
+  const state = oneOf(f.state, `${path}.flyover.state`, ['unset', 'set'] as const);
+  if (state === 'unset') keys(f, `${path}.flyover`, ['state']);
+  else int(keys(f, `${path}.flyover`, ['state', 'hundredths']).hundredths, `${path}.flyover.hundredths`, 0);
+}
+
+function builtUnderRosterSeason(raw: unknown, path: string): void {
+  if (!isObj(raw)) return fail(path, 'expected an object');
+  const kind = oneOf(raw.kind, `${path}.kind`, ['simulator-current', 'season'] as const);
+  if (kind === 'simulator-current') {
+    keys(raw, path, ['kind']);
+    return;
+  }
+  const o = keys(raw, path, ['kind', 'label', 'teams']);
+  if (typeof o.label !== 'string' || !SEASON_LABEL.test(o.label)) fail(`${path}.label`, 'expected a season label such as 2025-2026');
+  const teams = isObj(o.teams) ? o.teams : fail(`${path}.teams`, 'expected an object keyed by team id');
+  // A team id is not checked as a SwimCloud id: the simulator may list a team whose id is not one.
+  for (const [teamId, status] of Object.entries(teams)) {
+    str(teamId, `${path}.teams key`);
+    oneOf(status, `${path}.teams.${teamId}`, ROSTER_TEAM_STATUSES);
+  }
+}
+
+/** `from` and `to` are real dates and `from` is not after `to`. Both dates are `YYYY-MM-DD`, so text order is date order. */
+function dateRange(o: Obj, path: string): void {
+  const from = isoDate(o.from, `${path}.from`);
+  const to = isoDate(o.to, `${path}.to`);
+  if (from > to) fail(`${path}.from`, 'is after "to"');
+}
+
+function relaySplitTeamStatus(raw: unknown, path: string): void {
+  if (!isObj(raw)) return fail(path, 'expected an object');
+  const kind = oneOf(raw.kind, `${path}.kind`, ['record-range', 'window', 'window-empty', 'refused'] as const);
+  if (kind === 'record-range') {
+    keys(raw, path, ['kind']);
+    return;
+  }
+  if (kind === 'refused') {
+    str(keys(raw, path, ['kind', 'reason']).reason, `${path}.reason`);
+    return;
+  }
+  const o = keys(raw, path, ['kind', 'from', 'to', 'splits', 'leadoffs', 'skippedLeadoffs', 'removedLeadoffs', 'keptLeadoffs', 'keptSplits']);
+  dateRange(o, path);
+  for (const k of ['splits', 'leadoffs', 'skippedLeadoffs', 'removedLeadoffs'] as const) int(o[k], `${path}.${k}`, 0);
+  for (const k of ['keptLeadoffs', 'keptSplits'] as const) list(o[k], `${path}.${k}`).forEach((id, i) => str(id, `${path}.${k}[${i}]`));
+}
+
+function builtUnderRelaySplits(raw: unknown, path: string): void {
+  if (!isObj(raw)) return fail(path, 'expected an object');
+  const kind = oneOf(raw.kind, `${path}.kind`, ['record-range', 'window'] as const);
+  if (kind === 'record-range') {
+    keys(raw, path, ['kind']);
+    return;
+  }
+  const o = keys(raw, path, ['kind', 'from', 'to', 'teams']);
+  dateRange(o, path);
+  const teams = isObj(o.teams) ? o.teams : fail(`${path}.teams`, 'expected an object keyed by team id');
+  for (const [teamId, status] of Object.entries(teams)) {
+    str(teamId, `${path}.teams key`);
+    relaySplitTeamStatus(status, `${path}.teams.${teamId}`);
+  }
+}
 
 function parserInfo(raw: unknown, path: string, withWarnings: boolean): void {
   const p = withWarnings ? keys(raw, path, ['name', 'confidence', 'warnings']) : keys(raw, path, ['name', 'confidence']);
@@ -504,7 +609,7 @@ const RECORD_CHECKS: { readonly [S in UserStore]: (raw: unknown, path: string) =
       o.builtUnder,
       `${path}.builtUnder`,
       ['rulePreset', 'rulePresetValues'],
-      ['rulePresetRev', 'sessionPreset', 'sessionPresetRev', 'sessionPresetValues']
+      ['rulePresetRev', 'sessionPreset', 'sessionPresetRev', 'sessionPresetValues', 'sourcing', 'rosterSeason', 'relaySplits']
     );
     presetRef(b.rulePreset, `${path}.builtUnder.rulePreset`);
     if (b.rulePresetRev !== undefined) rev(b.rulePresetRev, `${path}.builtUnder.rulePresetRev`);
@@ -512,6 +617,9 @@ const RECORD_CHECKS: { readonly [S in UserStore]: (raw: unknown, path: string) =
     if (b.sessionPreset !== undefined) presetRef(b.sessionPreset, `${path}.builtUnder.sessionPreset`);
     if (b.sessionPresetRev !== undefined) rev(b.sessionPresetRev, `${path}.builtUnder.sessionPresetRev`);
     if (b.sessionPresetValues !== undefined) validateSessionPreset(b.sessionPresetValues, `${path}.builtUnder.sessionPresetValues`);
+    if (b.sourcing !== undefined) builtUnderSourcing(b.sourcing, `${path}.builtUnder.sourcing`);
+    if (b.rosterSeason !== undefined) builtUnderRosterSeason(b.rosterSeason, `${path}.builtUnder.rosterSeason`);
+    if (b.relaySplits !== undefined) builtUnderRelaySplits(b.relaySplits, `${path}.builtUnder.relaySplits`);
     origin(o.origin, `${path}.origin`);
     rev(o.rev, `${path}.rev`);
     isoTime(o.createdAt, `${path}.createdAt`);

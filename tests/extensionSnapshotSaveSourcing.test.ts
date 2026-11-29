@@ -9,12 +9,12 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { SIMULATOR_SOURCING } from '@omniswim/swimcloud/browser';
-import { buildSnapshotRecord } from '../apps/extension/src/dashboard/snapshotSave';
+import { buildSnapshotRecord, saveLineup, saveSnapshot } from '../apps/extension/src/dashboard/snapshotSave';
 import { loadLiveModel } from '../apps/extension/src/dashboard/liveModel';
 import type { LiveLoader, LiveModel } from '../apps/extension/src/dashboard/liveModel';
 import { saveRosterSeason } from '../apps/extension/src/dashboard/settingsStore';
 import { configCWorld, realSolveLp } from './helpers/autoBuilderFixtures';
-import { PAST, readyLive } from './helpers/liveFixtures';
+import { CURRENT, PAST, readyLive, rosterRecord, swimmersOf } from './helpers/liveFixtures';
 
 const seen = vi.hoisted(() => ({ facts: [] as unknown[][], scores: [] as unknown[][] }));
 vi.mock('@omniswim/engine', async (importOriginal) => {
@@ -67,18 +67,69 @@ describe('buildSnapshotRecord sourcing and the live model', () => {
     world.close();
   }, 120_000);
 
-  it('refuses a roster season and says why, after one load; nothing is scored or captured', async () => {
+  it('builtUnder.sourcing is the injected object, not a copy and not the constant; the same object scores the results and captures the facts', async () => {
     const world = await configCWorld();
-    await saveRosterSeason(world.repo, world.meetKey, { kind: 'season', label: PAST });
-    let loads = 0;
-    const loadLive: LiveLoader = (snapshot) => { loads += 1; return world.loadLive(snapshot); };
-    expect((await readyLive(world.loadLive, world.snapshot)).choice).toEqual({ kind: 'season', label: PAST });
+    const injected = { ...SIMULATOR_SOURCING };
+    const loadLive: LiveLoader = (snapshot) => loadLiveModel({ snapshot, repo: world.repo, currentLabel: null, sourcing: injected });
     seen.facts.length = 0;
-    const built = await buildSnapshotRecord(world.snapshot, 'Season', { repo: world.repo, loadLive, solveLp: realSolveLp, now: () => '2026-10-31T14:05:09.000Z', newId: () => 'season-1' });
-    expect(built).toEqual({ kind: 'refused', reasons: ['Saved snapshots cannot record a roster season yet.'] });
+    seen.scores.length = 0;
+    // The save is given a repo that records every settings row it reads. The loader reads through the real repo, so only the save's own reads show.
+    const reads: string[] = [];
+    const real = world.repo.get.bind(world.repo) as (store: string, key: unknown) => unknown;
+    const spy = { ...world.repo, get: (store: string, key: unknown) => { if (store === 'settings') reads.push(String(key)); return real(store, key); } } as unknown as typeof world.repo;
+    const built = await buildSnapshotRecord(world.snapshot, 'Config C', { repo: spy, loadLive, solveLp: realSolveLp, now: () => '2026-10-31T14:05:09.000Z', newId: () => 'sourcing-2' });
+    if (built.kind !== 'built') throw new Error(`not built: ${JSON.stringify(built)}`);
+    expect(built.record.builtUnder.sourcing).toBe(injected);
+    expect(built.record.builtUnder.sourcing).not.toBe(SIMULATOR_SOURCING);
+    // The 3rd argument of captureReportFacts and the 5th of scoreMeet are that same object.
+    expect(seen.facts).toHaveLength(1);
+    expect(seen.facts[0]![2]).toBe(built.record.builtUnder.sourcing);
+    expect(seen.scores.length).toBeGreaterThanOrEqual(1);
+    for (const call of seen.scores) expect(call[4]).toBe(built.record.builtUnder.sourcing);
+    // The settings are read once, by the loader: the save reads no sourcing row. (It does read the rule and own-team rows.)
+    expect(reads.length).toBeGreaterThan(0);
+    for (const key of ['flyoverAllowanceSec', 'includeConvertedSwimsByMeet', 'splitWindowSeasonsByMeet']) expect(reads).not.toContain(key);
+    // Simulator (current): the other two fields are recorded too, and none is left out.
+    expect(built.record.builtUnder.rosterSeason).toEqual({ kind: 'simulator-current' });
+    expect(built.record.builtUnder.relaySplits).toEqual({ kind: 'record-range' });
+    world.close();
+  }, 120_000);
+
+  it('a roster season saves, and the record names the season and the roster status of each team; the record validates and is stored', async () => {
+    const world = await configCWorld();
+    await world.repo.putCache('rosters', rosterRecord('58', PAST, swimmersOf(world.snapshot, '58')));
+    await saveRosterSeason(world.repo, world.meetKey, { kind: 'season', label: PAST });
+    const injected = { ...SIMULATOR_SOURCING };
+    let loads = 0;
+    const loadLive: LiveLoader = (snapshot) => { loads += 1; return loadLiveModel({ snapshot, repo: world.repo, currentLabel: CURRENT, sourcing: injected }); };
+    const live = await readyLive(loadLive, world.snapshot);
+    loads = 0;
+    expect(live.choice).toEqual({ kind: 'season', label: PAST });
+    const status = live.enrichment.teams.find((t) => t.teamId === '58')?.status;
+    expect(status).toBe('members');
+    const deps = { repo: world.repo, loadLive, solveLp: realSolveLp, now: () => '2026-10-31T14:05:09.000Z', newId: () => 'season-1' };
+    const out = await saveSnapshot(world.snapshot, 'Season', deps);
+    expect(out.kind).toBe('saved');
     expect(loads).toBe(1);
-    expect(seen.facts).toEqual([]);
-    expect(await world.repo.list('lineups')).toEqual([]);
+    const stored = await world.repo.get('lineups', 'season-1');
+    if (!stored.found) throw new Error('the season snapshot was not stored');
+    expect(stored.value.builtUnder.rosterSeason).toEqual({
+      kind: 'season',
+      label: PAST,
+      teams: Object.fromEntries(live.enrichment.teams.map((t) => [String(t.teamId), t.status])),
+    });
+    expect(stored.value.builtUnder.rosterSeason).toMatchObject({ teams: { '58': 'members' } });
+    expect(stored.value.builtUnder.sourcing).toEqual(SIMULATOR_SOURCING);
+    expect(stored.value.builtUnder.relaySplits).toEqual({ kind: 'record-range' });
+    // A lineup saved the same way records the same three fields and no results.
+    const lineup = await saveLineup(world.snapshot, 'Season lineup', { ...deps, newId: () => 'season-2' });
+    expect(lineup.kind).toBe('saved');
+    const storedLineup = await world.repo.get('lineups', 'season-2');
+    if (!storedLineup.found) throw new Error('the season lineup was not stored');
+    expect(storedLineup.value.kind).toBe('lineup');
+    expect(storedLineup.value.builtUnder.rosterSeason).toEqual(stored.value.builtUnder.rosterSeason);
+    expect(storedLineup.value.builtUnder.sourcing).toEqual(SIMULATOR_SOURCING);
+    expect(storedLineup.value.builtUnder.relaySplits).toEqual({ kind: 'record-range' });
     world.close();
   }, 120_000);
 });

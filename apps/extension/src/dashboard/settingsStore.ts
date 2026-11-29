@@ -5,7 +5,8 @@
  * The dashboard's own settings (D6 section 5): theme, accent and the rival per meet. They are plain `settings` rows read and written
  * through the repo, with a retry when another surface wrote the same row between the read and the write.
  */
-import type { RivalRef } from '@omniswim/engine';
+import { flyoverFromSeconds } from '@omniswim/engine';
+import type { RivalRef, SourcingSettings } from '@omniswim/engine';
 import { createStorageRepo, StaleWriteError } from '../storage';
 import type { ChangeBus, SettingsMap, StorageRepo } from '../storage';
 import type { IDBPDatabase } from 'idb';
@@ -145,4 +146,48 @@ export async function saveRosterSeason(repo: StorageRepo, meetKey: string, choic
     const { [meetKey]: _old, ...rest } = current ?? {};
     return choice.kind === 'simulator-current' ? rest : { ...rest, [meetKey]: choice.label };
   });
+}
+
+/**
+ * The sourcing settings of one meet, read fresh from storage (F1.3b, D7 decision S). The flyover is one global row (R102). No row means
+ * `{state:'unset'}`, never 0 seconds. No include-converted row means off. `lcmToScy` is `null`: no LCM conversion exists until F1.2 (R58).
+ * Every call returns a new object. The live loader calls this once per load and passes the result down, so nothing reads the rows a second time.
+ * A stored flyover that the engine cannot read throws; the storage validator refuses to write one.
+ */
+export async function readLiveSourcing(repo: StorageRepo, meetKey: string): Promise<SourcingSettings> {
+  const sec = await readSetting(repo, 'flyoverAllowanceSec');
+  return { includeConvertedSwims: await readIncludeConverted(repo, meetKey), lcmToScy: null, flyover: flyoverFromSeconds(sec) };
+}
+
+/**
+ * Store the global flyover allowance in seconds. `undefined` clears the row, so the flyover is unset again. A number the engine rejects
+ * (negative, not finite, more than two decimals) throws and nothing is stored.
+ */
+export async function saveFlyover(repo: StorageRepo, sec: number | undefined): Promise<void> {
+  if (sec === undefined) return clearSetting(repo, 'flyoverAllowanceSec');
+  flyoverFromSeconds(sec);
+  await updateSetting(repo, 'flyoverAllowanceSec', () => sec);
+}
+
+/** The split window length in seasons for this meet. No entry means 2 (D7 section 5). */
+export async function readSplitWindowSeasons(repo: StorageRepo, meetKey: string): Promise<1 | 2 | 3> {
+  const map = await readSetting(repo, 'splitWindowSeasonsByMeet');
+  return map !== undefined && Object.hasOwn(map, meetKey) ? (map[meetKey] as 1 | 2 | 3) : 2;
+}
+
+/** Store the length for this meet. Anything but 1, 2 or 3 throws and nothing is stored. */
+export async function saveSplitWindowSeasons(repo: StorageRepo, meetKey: string, seasons: 1 | 2 | 3): Promise<void> {
+  if (seasons !== 1 && seasons !== 2 && seasons !== 3) throw new RangeError(`The split window is 1, 2 or 3 seasons, not ${String(seasons)}.`);
+  await updateSetting(repo, 'splitWindowSeasonsByMeet', (current) => ({ ...(current ?? {}), [meetKey]: seasons }));
+}
+
+/** Whether converted swims count for this meet. No entry means off (user question U6). No control sets it yet. */
+export async function readIncludeConverted(repo: StorageRepo, meetKey: string): Promise<boolean> {
+  const map = await readSetting(repo, 'includeConvertedSwimsByMeet');
+  return map !== undefined && Object.hasOwn(map, meetKey) ? (map[meetKey] as boolean) : false;
+}
+
+export async function saveIncludeConverted(repo: StorageRepo, meetKey: string, include: boolean): Promise<void> {
+  if (typeof include !== 'boolean') throw new RangeError(`Include converted swims is true or false, not ${String(include)}.`);
+  await updateSetting(repo, 'includeConvertedSwimsByMeet', (current) => ({ ...(current ?? {}), [meetKey]: include }));
 }

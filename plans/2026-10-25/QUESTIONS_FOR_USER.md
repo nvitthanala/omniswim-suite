@@ -294,14 +294,17 @@ need U1.
   until you turn it on. Keep it there for now? Default: yes.
 - **U14 (new, 2026-11-06).** Saving a snapshot while a past roster season
   is chosen: refuse until a saved report can record the season? Default:
-  refuse (plans/2026-10-25/D7-LIVEMODEL-SPEC.md section 7).
+  refuse (plans/2026-10-25/D7-LIVEMODEL-SPEC.md section 7). Update
+  2026-11-28 (F1.3b b1): a saved report now records the season and the
+  sourcing in `builtUnder`, so Save, saving a lineup and Accept work in
+  season mode.
 - **U15 (new, 2026-11-06).** Is the roster-season choice per meet or one
   choice for all meets? Default: per meet, so a past season never narrows
   another meet without saying so.
 - **U16 (new, 2026-11-06).** Use stored class years in the default mode
   too? Default: yes. Scores do not change; report class years fill in.
-  Applies to Accept too (2026-11-06): with a past roster season chosen,
-  the AutoBuilder still proposes, but Accept refuses to store the lineup.
+  Applies to Accept too (2026-11-06). Since F1.3b b1 (2026-11-28), Accept
+  stores a lineup in season mode and records the season.
 - **UB1 (new, 2026-11-28, F1.3b).** Where does the relay split readout
   live? Default: a "Relay splits" section in the Rosters tab, not a new
   Relays tab (plans/2026-10-25/D7-F1_3B-SPEC.md section 4).

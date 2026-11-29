@@ -38,7 +38,7 @@ export function runStatusText(state: RunState<PlannedRosterRequest>): string {
 }
 
 /** Said in the tab, always: where a chosen roster season applies and where it does not (architect ruling 2, F1.1a). */
-const APPLIES = "A roster season you choose here applies to Build (AutoBuilder), Plan and the scorer tags. A swimmer who is not on that roster loses their entries there, and a scorer tag on them is not used. Score, Chart and the SwimCloud check stay on SwimCloud's own table. You cannot save a snapshot or a lineup, or Accept an AutoBuilder proposal, while a roster season is chosen. Simulator (current) removes no entry and no tag.";
+const APPLIES = "A roster season you choose here applies to Build (AutoBuilder), Plan and the scorer tags. A swimmer who is not on that roster loses their entries there, and a scorer tag on them is not used. Score, Chart and the SwimCloud check stay on SwimCloud's own table. Simulator (current) removes no entry and no tag.";
 const when = (iso: string): string => iso.slice(0, 16).replace('T', ' ') + ' UTC';
 const errorText = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 

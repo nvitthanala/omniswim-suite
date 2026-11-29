@@ -85,7 +85,7 @@ describe('the Rosters tab', () => {
   it('the tab says plainly where a roster season applies (Build, Plan, scorer tags) and where it does not (Score, Chart, the SwimCloud check, Save)', async () => {
     const t = await mount({ posture: 'on-click' });
     const text = t.q('roster-applies')!.textContent ?? '';
-    for (const word of ['applies to Build', 'Plan', 'scorer tags', 'Score, Chart and the SwimCloud check stay on SwimCloud', 'cannot save a snapshot or a lineup, or Accept an AutoBuilder proposal, while a roster season is chosen', 'Simulator (current) removes no entry and no tag.']) expect(text, word).toContain(word);
+    for (const word of ['applies to Build', 'Plan', 'scorer tags', 'Score, Chart and the SwimCloud check stay on SwimCloud', 'Simulator (current) removes no entry and no tag.']) expect(text, word).toContain(word);
     // The old preview-only wording is false now that the model is wired.
     expect(container!.textContent).not.toMatch(/preview|not applied|Nothing is removed/i);
   });

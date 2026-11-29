@@ -20,9 +20,9 @@ import { validateRecord } from '../apps/extension/src/storage/validate';
 import { defaultLoadPreference } from '../apps/extension/src/storage/sessionPreference';
 import { toSwimCloudId } from '../apps/extension/src/storage';
 import { readCoachTags, prepareRequest, defaultControls } from '../apps/extension/src/dashboard/autoBuilderRequest';
-import { acceptProposal, SEASON_ACCEPT_REFUSED } from '../apps/extension/src/dashboard/autoBuilderAccept';
+import { acceptProposal } from '../apps/extension/src/dashboard/autoBuilderAccept';
 import { buildPlannerState, rosterErrorState } from '../apps/extension/src/dashboard/plannerState';
-import { buildLiveModel, loadLiveStored } from '../apps/extension/src/dashboard/liveModel';
+import { buildLiveModel, loadLiveModel, loadLiveStored } from '../apps/extension/src/dashboard/liveModel';
 import { scoreScorerTags } from '../apps/extension/src/dashboard/scorerTagScoring';
 import { suggestedTags, suggestOpponentRosters } from '../apps/extension/src/dashboard/suggestedRosters';
 import { readRosterSeason, saveRosterSeason } from '../apps/extension/src/dashboard/settingsStore';
@@ -255,7 +255,7 @@ describe('T7: Accept is refused when the roster season changed after the run', (
   }, 400_000);
 });
 
-describe('H1/H2: Accept re-checks the live model after the slow re-score, and refuses a roster season', () => {
+describe('H1/H2: Accept re-checks the live model after the slow re-score, and records a roster season', () => {
   const deps = (w: ConfigCWorld, score: typeof nodeScore, loadLive = w.loadLive) => ({ repo: w.repo, solveLp: realSolveLp, score, loadLive, currentSnapshot: w.snapshot, now: () => '2026-11-06T12:00:00.000Z', newId: () => 'lineup-h' });
 
   it('H1: a season chosen while the re-score runs blocks Accept after it, and nothing is written', async () => {
@@ -276,21 +276,54 @@ describe('H1/H2: Accept re-checks the live model after the slow re-score, and re
     expect(await w.repo.list('tags', { index: 'byMeet', value: w.meetKey })).toHaveLength(w.pinned.length);
   }, 180_000);
 
-  it('H2: in season mode Accept refuses before any re-score and writes nothing', async () => {
+  it('H2: in season mode Accept goes through and the lineup records the season (U14 lifted)', async () => {
     const w = await configCWorld();
     worlds.push(w);
-    const tagged = await runWorld(w);
     await w.repo.putCache('rosters', rosterRecord('58', PAST, swimmersOf(w.snapshot, '58')));
     await saveRosterSeason(w.repo, w.meetKey, { kind: 'season', label: PAST });
-    const seasonLive = await readyLive(w.loadLive, w.snapshot);
+    // The run is made in season mode, with the sourcing object the loader injects: a fresh object equal to the constant.
+    const injected = { ...SIMULATOR_SOURCING };
+    const loadLive = (snapshot: typeof w.snapshot) => loadLiveModel({ snapshot, repo: w.repo, currentLabel: null, sourcing: injected });
+    const seasonLive = await readyLive(loadLive, w.snapshot);
     expect(seasonLive.enrichment.teams.find((t) => t.teamId === '58')?.status).toBe('members');
-    // The run is taken as made in season mode: its key is the season model's. Build runs in season mode (the T3 tests); only Accept refuses.
-    const run = { ...tagged, inputs: { ...tagged.inputs, liveKey: seasonLive.key } };
-    let scored = 0;
-    const out = await acceptProposal(run, new Map(), deps(w, async (req, lineup, tags, scaleD) => { scored += 1; return nodeScore(req, lineup, tags, scaleD); }));
-    expect(out).toEqual({ kind: 'blocked', reason: SEASON_ACCEPT_REFUSED });
-    expect(scored).toBe(0);
-    expect(await w.repo.list('lineups')).toEqual([]);
+    const tagged = await runWorld({ ...w, loadLive });
+    expect(tagged.inputs.liveKey).toBe(seasonLive.key);
+    expect(tagged.request.sourcing).toBe(injected);
+    // The run captured what it was built under: the same object as the request's sourcing, and the season.
+    expect(tagged.inputs.builtUnder.sourcing).toBe(tagged.request.sourcing);
+    const teams = Object.fromEntries(seasonLive.enrichment.teams.map((t) => [String(t.teamId), t.status]));
+    expect(tagged.inputs.builtUnder.rosterSeason).toEqual({ kind: 'season', label: PAST, teams });
+    expect(tagged.inputs.builtUnder.relaySplits).toEqual({ kind: 'record-range' });
+    // Accept loads a live model whose sourcing is another object. The record still holds the run's.
+    const acceptSourcing = { ...SIMULATOR_SOURCING };
+    const acceptLoad = (snapshot: typeof w.snapshot) => loadLiveModel({ snapshot, repo: w.repo, currentLabel: null, sourcing: acceptSourcing });
+    let written: { record?: { builtUnder: { sourcing: unknown } } } | undefined;
+    const repo = { ...w.repo, putMany: (ops: Parameters<typeof w.repo.putMany>[0], options?: Parameters<typeof w.repo.putMany>[1]) => { written = ops[0] as typeof written; return w.repo.putMany(ops, options); } } as typeof w.repo;
+    const out = await acceptProposal(tagged, new Map(), { ...deps(w, nodeScore, acceptLoad), repo });
+    expect(out.kind).toBe('accepted');
+    expect(written?.record?.builtUnder.sourcing).toBe(tagged.request.sourcing);
+    expect(written?.record?.builtUnder.sourcing).not.toBe(acceptSourcing);
+    const stored = await w.repo.get('lineups', 'lineup-h');
+    if (!stored.found) throw new Error('Accept stored no lineup');
+    expect(stored.value.kind).toBe('lineup');
+    expect(stored.value.builtUnder.sourcing).toEqual(SIMULATOR_SOURCING);
+    expect(stored.value.builtUnder.rosterSeason).toEqual({ kind: 'season', label: PAST, teams });
+    expect(stored.value.builtUnder.relaySplits).toEqual({ kind: 'record-range' });
+  }, 180_000);
+
+  it('Accept in Simulator (current) records simulator-current, and the sourcing of the run', async () => {
+    const w = await configCWorld();
+    worlds.push(w);
+    const injected = { ...SIMULATOR_SOURCING };
+    const loadLive = (snapshot: typeof w.snapshot) => loadLiveModel({ snapshot, repo: w.repo, currentLabel: null, sourcing: injected });
+    const tagged = await runWorld({ ...w, loadLive });
+    expect(tagged.inputs.builtUnder.sourcing).toBe(tagged.request.sourcing);
+    const out = await acceptProposal(tagged, new Map(), deps(w, nodeScore, loadLive));
+    expect(out.kind).toBe('accepted');
+    const stored = await w.repo.get('lineups', 'lineup-h');
+    if (!stored.found) throw new Error('Accept stored no lineup');
+    expect(stored.value.builtUnder.rosterSeason).toEqual({ kind: 'simulator-current' });
+    expect(stored.value.builtUnder.relaySplits).toEqual({ kind: 'record-range' });
   }, 180_000);
 
   it('the season list arriving after Run does not refuse Accept when no roster is stored (the key reads the output, not the raw label)', async () => {

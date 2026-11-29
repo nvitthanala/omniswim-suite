@@ -10,8 +10,8 @@
  * record key. The results are the engine's scoring of the live model's entries. In Simulator (current) that is the simulator's own lineup, the table
  * the Score tab shows and checks against SwimCloud. The tags are stored for the record, they do not change the results.
  *
- * The record loads the live model once (`deps.loadLive`) and reads it for the lineup, the results, the facts and the suggestions. A roster season
- * is refused: `builtUnder` cannot record it yet (F1.3b), and a saved record must say what it was built under (user question U14).
+ * The record loads the live model once (`deps.loadLive`) and reads it for the lineup, the results, the facts and the suggestions. `builtUnder`
+ * records the sourcing, the roster season and the relay split window the record was built under (F1.3b), so a roster season saves (user question U14).
  */
 import { captureReportFacts, requireComplete, scoreMeet } from '@omniswim/engine';
 import type { LpSolve } from '@omniswim/engine';
@@ -19,7 +19,7 @@ import type { SimSnapshot } from '../shared/bridgeSchema';
 import { readScorerOwnTeam, readScorerRulePreset, readSessionPreset, resolveRulePreset } from '../storage';
 import type { LineupRecord, StorageRepo } from '../storage';
 import type { UndoStack } from '../storage';
-import { readCoachTags } from './autoBuilderRequest';
+import { builtUnderOf, readCoachTags } from './autoBuilderRequest';
 import { meetKeyForSnapshot } from './meetKey';
 import { suggestedTags, suggestOpponentRosters } from './suggestedRosters';
 import type { LiveLoader } from './liveModel';
@@ -56,7 +56,6 @@ export async function buildSnapshotRecord(snapshot: SimSnapshot, name: string, d
   if (loaded.kind === 'error') return { kind: 'refused', reasons: [loaded.reason] };
   const { live } = loaded;
   if (!live.adapted.preset.complete) return { kind: 'refused', reasons: [`The simulator rules are not complete yet: ${live.adapted.preset.pending.join(', ')}.`] };
-  if (live.choice.kind === 'season') return { kind: 'refused', reasons: ['Saved snapshots cannot record a roster season yet.'] };
   const ruleRef = await readScorerRulePreset(repo, meetKey);
   const rules = ruleRef === undefined ? undefined : await resolveRulePreset(repo, ruleRef);
   if (ruleRef === undefined || rules === undefined || !rules.found) return { kind: 'refused', reasons: ['Choose your OmniSwim scoring rules in the page panel first. A snapshot records the rules it was made under.'] };
@@ -84,6 +83,7 @@ export async function buildSnapshotRecord(snapshot: SimSnapshot, name: string, d
       ...(rules.rev === undefined ? {} : { rulePresetRev: rules.rev }),
       rulePresetValues: rules.value,
       ...(selected.ref === undefined || selected.preset === undefined ? {} : { sessionPreset: selected.ref, sessionPresetValues: selected.preset }),
+      ...builtUnderOf(live),
     },
     results: scoreMeet(live.model, live.lineup, [], requireComplete(live.adapted.preset.preset), live.sourcing),
     tags: { coach, suggested },
