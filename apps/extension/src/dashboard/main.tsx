@@ -13,7 +13,6 @@ import { swimmerLabel, teamLabel } from '../shared/names';
 import { installHarness } from './harness';
 import { listenForPanelPort, postPanelMessageSafely, readNonce } from './panelPort';
 import { bindTheme, createAccentSync } from '../shared/theme';
-import { SIMULATOR_SOURCING } from '@omniswim/swimcloud/browser';
 import type { SimSnapshot } from '../shared/bridgeSchema';
 import type { ScorerTag } from '@omniswim/engine';
 import { createChromeChangeBus, createStorageRepo, createUndoStack, openOmniDb, readScorerOwnTeam, saveScorerOwnTeam, readScorerRulePreset, saveScorerRulePreset, listRulePresetChoices, resolveRulePreset, watchChanges, toSwimCloudId, readSessionPreset, readSessionLoadPreference, saveEditedSessionPreset } from '../storage';
@@ -21,7 +20,7 @@ import type { StorageRepo } from '../storage';
 import type { UndoStack } from '../storage';
 import type { AutoBuildStatusMessage, PanelSize, ScorerTagActionMessage, ScorerTagStateMessage, ThemeStateMessage } from '../shared/panelProtocol';
 import { buildPlannerState, rosterErrorState } from './plannerState';
-import { currentLabelOf, loadLiveModel, rosterSeasonNote } from './liveModel';
+import { createLiveLoader, currentLabelOf, MODEL_ERROR_PREFIX, rosterSeasonNote } from './liveModel';
 import type { LiveLoader, LiveOutcome } from './liveModel';
 import type { RulePreset } from '@omniswim/engine';
 import { panelCutTags, scoreScorerTags } from './scorerTagScoring';
@@ -41,6 +40,7 @@ import type { SettingsSubscribe } from './tabHost';
 import { meetKeyForSnapshot } from './meetKey';
 import { readSetting, readThemeSettings } from './settingsStore';
 import { createRosterFlow } from './rosterFlow';
+import { createSplitWindowFlow } from './splitWindowFlow';
 import { RosterTab } from './rosterTab';
 
 export type DashboardHost = 'tab' | 'docked';
@@ -97,7 +97,7 @@ export function App({ host }: { host: DashboardHost | null }) {
     if (view.kind !== 'scored') { setRosterNote(null); return undefined; }
     let current = true;
     void liveLoader(view.snapshot).then((out) => {
-      if (current) setRosterNote(out.kind === 'ready' ? rosterSeasonNote(out.live) : out.kind === 'error' ? `The roster season could not be applied: ${out.reason}` : null);
+      if (current) setRosterNote(out.kind === 'ready' ? rosterSeasonNote(out.live) : out.kind === 'error' ? `${MODEL_ERROR_PREFIX} ${out.reason}` : null);
     }).catch((cause: unknown) => { if (current) setRosterNote(`The roster season could not be read: ${cause instanceof Error ? cause.message : String(cause)}`); });
     return () => { current = false; };
   }, [view, liveTick]);
@@ -139,9 +139,28 @@ const rosterFlow = createRosterFlow({
   newRunId: () => crypto.randomUUID(),
   repo: () => repoForTags(),
 });
-/** The one live-model loader (D7 decision L). Each operation calls it once and passes the result down. */
-const liveLoader: LiveLoader = async (snapshot) => loadLiveModel({ snapshot, repo: await repoForTags(), currentLabel: currentLabelOf(rosterFlow.seasons(), rosterFlow.save()), sourcing: SIMULATOR_SOURCING });
-/** The Score tab's roster note listens here. It fires when the roster season, a stored roster or a class year may have changed. */
+/** Split-window fetches (F1.3b). It shares the season list with the roster flow and reads the stored fetch posture itself. Its cache lives for the session. */
+const splitWindowFlow = createSplitWindowFlow({
+  post: (message) => {
+    if (!latestPanelPort) throw new Error('the SwimCloud page is not connected');
+    latestPanelPort.postMessage(message);
+  },
+  newRunId: () => crypto.randomUUID(),
+  repo: () => repoForTags(),
+  seasons: () => rosterFlow.seasons(),
+});
+/**
+ * The one live-model loader (D7 decision L). Each operation calls it once and passes the result down. It reads the sourcing settings once per call
+ * (`readLiveSourcing`) and returns `{kind:'error'}`, not a throw, when a setting is unreadable. Decision P: Score, Chart, parity and the planner editor
+ * never use it; they keep `SIMULATOR_SOURCING` and the unmerged model.
+ */
+const liveLoader: LiveLoader = createLiveLoader({
+  repo: () => repoForTags(),
+  currentLabel: () => currentLabelOf(rosterFlow.seasons(), rosterFlow.save()),
+  seasons: () => rosterFlow.seasons(),
+  windows: () => ({ cache: splitWindowFlow.cache(), refusals: splitWindowFlow.refusals() }),
+});
+/** The Score tab's roster note listens here. It fires when the roster season, a stored roster, a class year, the flyover or a fetched split window may have changed. */
 const liveListeners = new Set<() => void>();
 const subscribeToLive = (listener: () => void): (() => void) => {
   liveListeners.add(listener);
@@ -158,6 +177,11 @@ rosterFlow.subscribe(() => {
   if (label === lastLiveLabel && (savedRun === null || savedRun === lastSavedRun)) return;
   lastLiveLabel = label;
   if (savedRun !== null) lastSavedRun = savedRun;
+  void publishTagState();
+  for (const listener of liveListeners) listener();
+});
+// A split-window run that cached or refused a window changes the live model: republish, like a saved roster. A progress tick does not fire this.
+splitWindowFlow.subscribeCache(() => {
   void publishTagState();
   for (const listener of liveListeners) listener();
 });
@@ -243,7 +267,7 @@ async function publishTagState(error?: string): Promise<void> {
     const base = { meetKey, teams: snapshot.teams.map(t => ({ id: String(t.id), name: teamLabel(String(t.id), t.name) })),
       swimmers: (snapshot.swimmers ?? []).map(s => ({ id: String(s.id), teamId: String(s.teamId), name: swimmerLabel(String(s.id), s.display_name || s.name || undefined), gender: s.gender || 'Unknown' })),
       tags, ownTeamId: selectedOwnTeam, rulePresetRef, rulePreset: rulePreset.found ? rulePreset.value : undefined, rulePresetChoices: choices.map(c => ({ ref: c.ref, label: c.label })), sessionSchedule };
-    // The roster season could not be applied: say so, with the real tags, instead of the "could not load saved tags" error.
+    // The live model could not be built: say why (the reason names its cause), with the real tags, instead of the "could not load saved tags" error.
     if (loaded.kind === 'error') { postPanelMessage(rosterErrorState(base, loaded.reason)); return; }
     const live = loaded.kind === 'ready' ? loaded.live : null;
     const suggestions = live === null ? [] : await suggestOpponentRosters(live, selectedOwnTeam, tags as ScorerTag[], rulePreset.found ? rulePreset.value : undefined,
@@ -307,10 +331,10 @@ const panel = nonce ? listenForPanelPort(chrome.runtime, nonce, (snapshot) => {
   window.dispatchEvent(new CustomEvent('osx-snapshot', { detail: snapshot }));
   postPanelMessage({ kind: 'scorer-tags-loading' });
   void publishTagState();
-}, action => { void handleTagAction(action); }, port => { latestPanelPort = port; rosterFlow.portChanged(); void publishTagState(); void applyStoredTheme(); if (panelSize !== 'compact') postPanelSize(panelSize); }, raw => { void handleSessionPresetEdit(raw); },
+}, action => { void handleTagAction(action); }, port => { latestPanelPort = port; rosterFlow.portChanged(); splitWindowFlow.portChanged(); void publishTagState(); void applyStoredTheme(); if (panelSize !== 'compact') postPanelSize(panelSize); }, raw => { void handleSessionPresetEdit(raw); },
 // A closed port takes no more messages. Only the port in use is dropped: a newer connect may already have replaced it.
-closed => { if (latestPanelPort === closed) { latestPanelPort = null; rosterFlow.portChanged(); } },
-{ onFetchMessage: message => rosterFlow.handle(message), onSeasons: seasons => rosterFlow.setSeasons(seasons) }) : null;
+closed => { if (latestPanelPort === closed) { latestPanelPort = null; rosterFlow.portChanged(); splitWindowFlow.portChanged(); } },
+{ onFetchMessage: message => { rosterFlow.handle(message); splitWindowFlow.handle(message); }, onSeasons: seasons => rosterFlow.setSeasons(seasons) }) : null;
 // `__OSX_HARNESS__` is false in the production build, so esbuild drops this call and the probe.
 if (__OSX_HARNESS__) installHarness(host ?? 'unknown', panel);
 void applyStoredTheme();

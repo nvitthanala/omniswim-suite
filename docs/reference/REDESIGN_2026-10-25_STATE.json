@@ -4,12 +4,12 @@
   "restartHandoff": {
     "writtenAt": "2026-11-28",
     "readFirst": "This block is the current picture. Older blocks below are history; where they disagree, this block and git log win.",
-    "head": "5f638473 (F1.3b sub-slice a) on nvitthanala/extension-redesign",
+    "head": "29dcb287 (F1.3b sub-slice b1) on nvitthanala/extension-redesign",
     "gatesAtHead": {
-      "status": "green at 5f638473 (lead rerun 2026-11-28); CI green at 5f638473",
+      "status": "green at 29dcb287 (lead rerun 2026-11-28); CI green at 29dcb287",
       "buildExtension": "npm run build:extension",
       "lint": "npm run lint",
-      "vitest": "SKIP_BUDGET_ENV=local npx vitest run --maxWorkers=4 -> 221 files, 3823 tests",
+      "vitest": "SKIP_BUDGET_ENV=local npx vitest run --maxWorkers=4 -> 222 files, 3881 tests",
       "npmTest": "npm test -> 65",
       "golden": "npx tsx tests/coreReviewGoldenHarness.ts && git diff --exit-code docs/reference/golden-after-F1.json",
       "mutation": "npx vitest run tests/mutation -> 413",
@@ -17,7 +17,7 @@
       "lpBaseline": "bash tests/fixtures/lp-baseline/lpBaseline.sh check -> 5 identical",
       "bundleLeak": "grep -l \"none_found_within_limits\\|restoreIdleRemovals\" apps/extension/dist/*.js lists only autobuilder.worker.js (do not grep for HiGHS: false hits)",
       "bridgeBytes": 5784,
-      "ci": "PR #8 CI green at 5f638473 (run 46219416917, 19m2s, every step success)"
+      "ci": "PR #8 CI green at 29dcb287 (run 46223586338, 20m18s, every step success)"
     },
     "phases": {
       "P0-P3": "done (P3 open items are user questions B1-B3, C1)",
@@ -188,7 +188,7 @@
             "the live key includes sourcing once the flyover is user-set (else Accept misses a flyover change between Run and Accept)",
             "builtUnder records the roster season as well as the sourcing, so the U14 refusals on Save, saving a lineup and Accept can be lifted; old records without the new fields still validate under DB_VERSION 2 (fixtures and FROZEN.json are frozen)"
           ],
-          "next": "review and commit b1, then b2, then c",
+          "next": "review and commit b2, then c",
           "spec": "plans/2026-10-25/D7-F1_3B-SPEC.md (architect 2026-11-06 + lead amendments after advisor plan review)",
           "subSlices": [
             {
@@ -202,7 +202,7 @@
             {
               "id": "b1",
               "agent": "executor",
-              "status": "done (commit pending at write time)",
+              "status": "done",
               "scope": "storage schema/validate, settingsStore, builtUnder writes, U14 lift",
               "mustInclude": [
                 "persisted relaySplits status union lists every key of SplitWindowStatus incl. leadoffs, skippedLeadoffs, removedLeadoffs, keptLeadoffs, keptSplits (spec amendment 12), or a declared projection",
@@ -210,12 +210,13 @@
                 "storage/schema.ts imports nothing from dashboard/ or @omniswim/swimcloud (amendment 7)",
                 "b1 writes relaySplits {kind:record-range} until b2 lands"
               ],
-              "review": "docs/reference/F1_3B_B1_ARCHITECT_REVIEW.md"
+              "review": "docs/reference/F1_3B_B1_ARCHITECT_REVIEW.md",
+              "commit": "29dcb287"
             },
             {
               "id": "b2",
               "agent": "executor",
-              "status": "pending",
+              "status": "done (commit pending at write time)",
               "scope": "splitWindowPlan, splitWindowFlow, liveModel merge+key, main.tsx; also autoBuilderRequest.ts (builtUnderOf relaySplits placeholder)",
               "mustInclude": [
                 "key the windows map by the planned path; the merge checks only teamId",
@@ -224,7 +225,8 @@
                 "b2 builds on b1s readLiveSourcing, so b1 commits first",
                 "B2-1: readLiveSourcing wired into liveLoader in the SAME commit that adds sourcing to the live key, with T-K Accept refuses after a flyover change",
                 "B2-2: liveLoader catches a readLiveSourcing throw and returns {kind:error, reason}"
-              ]
+              ],
+              "review": "docs/reference/F1_3B_B2_ARCHITECT_REVIEW.md"
             },
             {
               "id": "c",
@@ -233,10 +235,19 @@
               "scope": "rosterTab Relay splits section, CSS, copy",
               "mustInclude": [
                 "replacement Rosters tab copy for what season mode does (b1 deleted the old refusal sentence in rosterTab.tsx)",
-                "pagePanel.ts:120 Athlete outlook -> swimmer wording"
+                "pagePanel.ts:120 Athlete outlook -> swimmer wording",
+                "pass splitWindowFlow into <RosterTab> (one-line main.tsx edit)",
+                "fetch returns same-as-page/refused plans without changing status(): show the returned plan",
+                "call saveSplitWindowSeasons before fetch; preview with stored n",
+                "flyover input: blank -> saveFlyover(undefined); 0 is a set value; RangeError shown, nothing stored",
+                "show every team status: refused reasons (incl. could not be merged), keptSplits/keptLeadoffs as still used by the page lineup, changedLegs",
+                "readout: flyover leg shows est. + flat time + allowance; unset flyover shows no split; usedConverted shows both times",
+                "no include-converted toggle (UB5)",
+                "keep data-osx-athlete-outlook attribute; change text only"
               ]
             }
-          ]
+          ],
+          "afterC": "add a split-window step to E4 (reload, tick posture, fetch default 2 seasons, report statuses, stop on challenge/403); step 0 names the final commit"
         },
         "F1.2": {
           "status": "pending"

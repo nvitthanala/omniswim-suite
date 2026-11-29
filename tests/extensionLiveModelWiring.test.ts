@@ -109,7 +109,9 @@ describe('L1: a live model that cannot be built posts the real tags and a roster
     const state = rosterErrorState({ meetKey: w.meetKey, teams: [], swimmers: [], tags, ownTeamId: '58' }, out.reason);
     expect(state.tags).toEqual(tags);
     expect(state.ownTeamId).toBe('58');
-    expect(state.error).toBe(`The roster season could not be applied: ${out.reason}`);
+    expect(out.reason).toMatch(/^The roster season could not be applied: /); // a roster failure names the roster season
+    expect(state.error).toBe(`OmniSwim could not build the meet model: ${out.reason}`);
+    expect(state.planner?.violations).toEqual([`Session load is pending: ${out.reason}`]);
     expect(state.error).not.toContain('Could not load saved scorer tags');
     const main = readFileSync(path.join(process.cwd(), 'apps', 'extension', 'src', 'dashboard', 'main.tsx'), 'utf8');
     expect(main).toContain("if (loaded.kind === 'error') { postPanelMessage(rosterErrorState(base, loaded.reason)); return; }");
@@ -228,7 +230,7 @@ describe('T7: Accept is refused when the roster season changed after the run', (
     if (tagged.result.kind !== 'improved') throw new Error('expected improved');
     await saveRosterSeason(w.repo, w.meetKey, { kind: 'season', label: PAST });
     const out = await acceptProposal(tagged, new Map(), { repo: w.repo, solveLp: realSolveLp, score: nodeScore, loadLive: w.loadLive, currentSnapshot: w.snapshot, now: () => '2026-11-06T12:00:00.000Z', newId: () => 'lineup-t7' });
-    expect(out).toEqual({ kind: 'blocked', reason: 'The roster season, a stored roster or a class year changed after this run. Run the AutoBuilder again.' });
+    expect(out).toEqual({ kind: 'blocked', reason: 'The roster season, a stored roster, a class year, the flyover or the relay splits changed after this run. Run the AutoBuilder again.' });
     expect(await w.repo.list('lineups')).toEqual([]);
   }, 180_000);
 
@@ -250,7 +252,7 @@ describe('T7: Accept is refused when the roster season changed after the run', (
     const run2 = { ...tagged2, inputs: { ...tagged2.inputs, liveKey: (await readyLive(loader2, w2.snapshot)).key } };
     await w2.repo.putCache('rosters', rosterRecord('58', CURRENT, swimmersOf(w2.snapshot, '58')));
     const blocked = await acceptProposal(run2, new Map(), acceptDeps(w2, loader2, 'lineup-t7-blocked'));
-    expect(blocked).toEqual({ kind: 'blocked', reason: 'The roster season, a stored roster or a class year changed after this run. Run the AutoBuilder again.' });
+    expect(blocked).toEqual({ kind: 'blocked', reason: 'The roster season, a stored roster, a class year, the flyover or the relay splits changed after this run. Run the AutoBuilder again.' });
     expect(await w2.repo.list('lineups')).toEqual([]);
   }, 400_000);
 });
@@ -271,7 +273,7 @@ describe('H1/H2: Accept re-checks the live model after the slow re-score, and re
     };
     const out = await acceptProposal(tagged, new Map(), deps(w, score));
     expect(calls).toBe(2);
-    expect(out).toEqual({ kind: 'blocked', reason: 'The roster season, a stored roster or a class year changed after this run. Run the AutoBuilder again.' });
+    expect(out).toEqual({ kind: 'blocked', reason: 'The roster season, a stored roster, a class year, the flyover or the relay splits changed after this run. Run the AutoBuilder again.' });
     expect(await w.repo.list('lineups')).toEqual([]);
     expect(await w.repo.list('tags', { index: 'byMeet', value: w.meetKey })).toHaveLength(w.pinned.length);
   }, 180_000);

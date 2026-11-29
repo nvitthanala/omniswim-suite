@@ -25,12 +25,13 @@ import { readCoachTags, snapshotKey } from './autoBuilderRequest';
 import { changeLines, modeLabel, plain, proposalOf, signed } from './autoBuilderResult';
 import type { ChangeLine, TaggedResult } from './autoBuilderResult';
 import { suggestedTags, suggestOpponentRosters } from './suggestedRosters';
+import { MODEL_ERROR_PREFIX } from './liveModel';
 import type { LiveLoader } from './liveModel';
 
 /** SwimCloud dropped its simulator results between the run and Accept. */
 const NOT_LOADED_AGAIN = 'SwimCloud has not loaded the simulator results, so the proposal cannot be re-scored. Run the AutoBuilder again.';
 /** The live model of the run is not the live model now. */
-const LIVE_CHANGED = 'The roster season, a stored roster or a class year changed after this run. Run the AutoBuilder again.';
+const LIVE_CHANGED = 'The roster season, a stored roster, a class year, the flyover or the relay splits changed after this run. Run the AutoBuilder again.';
 
 /** What Accept writes for a swimmer the proposal takes off the scoring roster (user question A10). */
 export type RemoveChoice = 'non-scorer' | 'delete';
@@ -74,7 +75,7 @@ export interface AcceptDeps {
   readonly currentSnapshot: SimSnapshot | (() => SimSnapshot);
   /**
    * Loads the live model of a snapshot (D7 decision L). `verifyProposal` calls it once, with the snapshot the page holds then, and compares the
-   * model's key with the run's. A roster season, a stored roster or a class year that changed since the run makes the keys differ.
+   * model's key with the run's. A roster season, a stored roster, a class year, the flyover or a relay split window that changed since the run makes the keys differ.
    */
   readonly loadLive: LiveLoader;
   readonly now: () => string;
@@ -118,8 +119,8 @@ export async function verifyProposal(tagged: TaggedResult, proposal: AutoBuildPr
   try {
     const loaded = await deps.loadLive(snapshotNow(deps));
     if (loaded.kind === 'not_loaded') return { ok: false, reason: NOT_LOADED_AGAIN };
-    if (loaded.kind === 'error') return { ok: false, reason: `The simulator could not be read again: ${loaded.reason}` };
-    // The roster season, a stored roster or a class year changed since the run: the request was built from another model.
+    if (loaded.kind === 'error') return { ok: false, reason: `${MODEL_ERROR_PREFIX} ${loaded.reason}` };
+    // The roster season, a stored roster, a class year, the flyover or the relay splits changed since the run: the request was built from another model.
     if (loaded.live.key !== inputs.liveKey) return { ok: false, reason: LIVE_CHANGED };
     suggestions = await suggestOpponentRosters(loaded.live, inputs.ownTeamId, inputs.coachTags, inputs.rulePreset, deps.solveLp);
   } catch (cause) {
@@ -310,7 +311,7 @@ export async function acceptProposal(tagged: TaggedResult, choices: ReadonlyMap<
   if (snapshotMoved !== null) return { kind: 'blocked', reason: snapshotMoved };
   const liveNow = await deps.loadLive(snapshotNow(deps));
   if (liveNow.kind === 'not_loaded') return { kind: 'blocked', reason: NOT_LOADED_AGAIN };
-  if (liveNow.kind === 'error') return { kind: 'blocked', reason: `The simulator could not be read again: ${liveNow.reason}` };
+  if (liveNow.kind === 'error') return { kind: 'blocked', reason: `${MODEL_ERROR_PREFIX} ${liveNow.reason}` };
   if (liveNow.live.key !== tagged.inputs.liveKey) return { kind: 'blocked', reason: LIVE_CHANGED };
   const changedAfter = await inputsChanged(tagged, deps.repo);
   if (changedAfter !== null) return { kind: 'blocked', reason: changedAfter };

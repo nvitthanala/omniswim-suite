@@ -8,7 +8,7 @@
 import { relayRepeatsForSchedule, requireComplete, scoreMeet, sessionLoad } from '@omniswim/engine';
 import type { LoadPreference, RulePreset, ScorerTag, SessionPreset } from '@omniswim/engine';
 import type { ScorerTagStateMessage } from '../shared/panelProtocol';
-import { partitionTags } from './liveModel';
+import { MODEL_ERROR_PREFIX, partitionTags } from './liveModel';
 import type { LiveModel } from './liveModel';
 
 /**
@@ -39,13 +39,13 @@ export function buildPlannerState(live: LiveModel | null, rules: RulePreset | un
   }
 }
 
-/** What the page panel gets when the live model could not be built (a roster of the wrong gender, say): the real tags and a roster-specific error. */
+/** What the page panel gets when the live model could not be built (a roster of the wrong gender, a bad setting, say): the real tags and the reason, which names its own cause. */
 export function rosterErrorState(base: Omit<ScorerTagStateMessage, 'kind' | 'warnings' | 'error' | 'planner'>, reason: string): ScorerTagStateMessage {
   return {
     kind: 'scorer-tag-state',
     ...base,
     warnings: [],
-    planner: { perSwimmer: [], violations: ['Session load is pending because the roster season could not be applied.'] },
-    error: `The roster season could not be applied: ${reason}`,
+    planner: { perSwimmer: [], violations: [`Session load is pending: ${reason}`] },
+    error: `${MODEL_ERROR_PREFIX} ${reason}`,
   };
 }

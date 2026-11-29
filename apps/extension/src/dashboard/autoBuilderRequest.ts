@@ -109,9 +109,22 @@ export interface Names {
 }
 
 /**
+ * What the split window did, as `builtUnder.relaySplits` records it (F1.3b). A team is fetched when its status is `window` or `window-empty`.
+ * No fetched team: `record-range`. Otherwise the window's dates, read from the fetched teams (they must all agree: one plan made every request), and the
+ * status of every team, so a team that kept the page's splits (`record-range`, `refused`) is on the record too.
+ */
+function relaySplitsOf(live: LiveModel): BuiltUnderRecorded['relaySplits'] {
+  const fetched = live.splitWindow.teams.flatMap((t) => (t.status.kind === 'window' || t.status.kind === 'window-empty' ? [t.status] : []));
+  const [first] = fetched;
+  if (first === undefined) return { kind: 'record-range' };
+  if (fetched.some((s) => s.from !== first.from || s.to !== first.to)) throw new RangeError('The fetched split windows do not share one date range.');
+  return { kind: 'window', from: first.from, to: first.to, teams: Object.fromEntries(live.splitWindow.teams.map((t) => [String(t.teamId), t.status])) };
+}
+
+/**
  * The three `builtUnder` fields a saved lineup or snapshot records (F1.3b, D7 section 3), read from the live model. Save, Save lineup and Accept
  * all call it, so they write the same fields. `sourcing` is the live model's own object, not a copy: a test compares them with `toBe`.
- * `relaySplits` is `record-range` until the split window merge is wired into the live model (F1.3b b2).
+ * `relaySplits` comes from `live.splitWindow`: `record-range` when no team was fetched, else the window and the status of every team.
  */
 export function builtUnderOf(live: LiveModel): BuiltUnderRecorded {
   const { sourcing } = live;
@@ -123,7 +136,7 @@ export function builtUnderOf(live: LiveModel): BuiltUnderRecorded {
       live.choice.kind === 'season'
         ? { kind: 'season', label: live.choice.label, teams: Object.fromEntries(live.enrichment.teams.map((t) => [String(t.teamId), t.status])) }
         : { kind: 'simulator-current' },
-    relaySplits: { kind: 'record-range' },
+    relaySplits: relaySplitsOf(live),
   };
 }
 
