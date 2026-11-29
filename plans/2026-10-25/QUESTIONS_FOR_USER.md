@@ -12,8 +12,6 @@ question keeps the default the build uses now until the user changes it.
 Still open, and they need the user:
 
 - **I4:** the Excel check. Not checked yet.
-- **A4:** the diver weight rule. The user will check the NSISC rule. The
-  AutoBuilder keeps its cautious count until then.
 - **A11 (new): the 100 IM in config C.** The 2026 NSISC results PDF
   (archived, R94) shows NSISC swims no 100 IM. Config C copies SwimCloud's
   simulator, which does. Today the AutoBuilder refuses config C under
@@ -31,7 +29,7 @@ Still open, and they need the user:
   terminal asks for a browser sign-in. Sign in once in an Orca Cursor
   terminal, then Cursor can review Claude's work again (R83).
 
-Answered (do not ask again): A1 R90, A2 R91, A3 R92, A5 R93, A6 R94,
+Answered (do not ask again): A1 R90, A2 R91, A3 R92, A4 R99, A5 R93, A6 R94,
 A7 R95, A8 R96, A9 R97, A10 R98, D1 R84, D2 R85, D3 R86, D4 R87, D5 R88,
 E4 R89. On their defaults (ask only if a build needs a different answer):
 B1-B3, C1, E1-E3, F1-F4, G1-G2, I1-I3.
@@ -59,12 +57,10 @@ under "respect". Default: return the best legal lineup as
 `current_infeasible`, with its point change shown even when negative. Other
 option: refuse until the coach fixes the current lineup.
 
-**A4. Diver weight (14.4).** `scoreMeet` counts a swimmer who dives and swims
-no relay at 1/3 (`results.ts:1002`). Its comment says only all-diving
-swimmers count at 1/3 (`results.ts:980`). The AutoBuilder uses the strict
-rule. Which rule is correct for NSISC? Until you answer, an explanation can
-say a better event was skipped for "strict_diver_rule": the AutoBuilder's
-own cautious count, not a meet rule.
+**A4. Diver weight (14.4). Answered: R99 (2026-11-28).** A swimmer who swims
+any event and also dives takes a full spot. Only an all-diving swimmer takes
+1/3. `scoreMeet` now codes that rule, and it equals the AutoBuilder's strict
+count.
 
 **A5. Legs 2 to 4 without a flying split (14.5).** Default: not built until
 the flyover setting (R14) lands. Current relays that use flat starts on

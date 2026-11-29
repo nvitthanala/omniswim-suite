@@ -904,9 +904,8 @@ describe('autoBuild (D5, slice A1)', () => {
     expect((await autoError(() => autoBuild(request(fx), infeasible))).code).toBe('model_mismatch');
   });
 
-  it('a current lineup that leans on the loose diver weight is not a witness: no model_mismatch, the result stays unchanged', async () => {
-    // a0 swims and dives (loose weight 1/3, strict weight 1) and is pinned: the gate accepts this lineup under size 1,
-    // the strict MIP cannot reproduce it. The MIP's optimum is below the current points. That is not a model error.
+  it('a pinned swimmer who dives and swims takes a full spot (R99): no model_mismatch, the result stays unchanged', async () => {
+    // a0 swims and dives (a full spot under R99) and is pinned. With a1 a non-scorer, a0 alone is 1 spot and fits size 1.
     const specs: Spec[] = [
       { id: 'a0', team: 'A', times: { [FREE]: 4700, [DIVE]: 28000 } },
       { id: 'a1', team: 'A', times: { [DIVE]: 27000 } },
@@ -926,8 +925,9 @@ describe('autoBuild (D5, slice A1)', () => {
     expect(result.proof.searchSpace.restrictionStatus.find((r) => r.restriction === 'strict_diver_weight')?.binding).toBe(false);
   });
 
-  it('6.5 b binding: a current lineup that passes the gate but breaks the strict diver weight is guarded normally, and the proof says the weight binds', async () => {
-    // Size 1 spot. a0 swims and dives (strict weight 1) and a1 only dives (1/3). Loose: 1/3 + 1/3 fits. Strict: 4/3 does not.
+  it('R99: a current lineup whose swimmer dives and swims takes a full spot, so scoreMeet and the AutoBuilder agree it is over size', async () => {
+    // Size 1 spot. a0 swims and dives (a full spot, R99) and a1 only dives (1/3): 4/3 spots. Before R99 scoreMeet counted a0 at 1/3 and the gate
+    // passed this lineup while the strict AutoBuilder count did not (the 6.5 b binding case). Both counts are now one rule, so the lineup is infeasible.
     const specs: Spec[] = [
       { id: 'a0', team: 'A', times: { [FREE]: 4700, [DIVE]: 28000 } },
       { id: 'a1', team: 'A', times: { [DIVE]: 27000 } },
@@ -940,12 +940,11 @@ describe('autoBuild (D5, slice A1)', () => {
       rules: rulesOf({ size: 1 }),
     };
     const current = scoreMeet(fx.model, fx.lineup, fx.tags, fx.rules, SOURCING);
-    expect(current.violations.filter((v) => v.kind === 'scoring_team_size')).toEqual([]);
+    const size = { kind: 'scoring_team_size', teamId: 'A', gender: 'Men', scorers: 1, divers: 1, spots: { numerator: 4, denominator: 3 }, limit: 1 };
+    expect(current.violations.filter((v) => v.kind === 'scoring_team_size')).toEqual([size]);
     const result = await autoBuild(request(fx), nodeMipSolve());
-    expect(result).toMatchObject({ kind: 'unchanged', reason: 'none_found_within_limits' });
-    const status = result.proof.searchSpace.restrictionStatus;
-    expect(status.find((r) => r.restriction === 'strict_diver_weight')?.binding).toBe(true);
-    expect(status.filter((r) => r.binding)).toHaveLength(1);
+    expect(result).toMatchObject({ kind: 'current_infeasible', currentViolations: [size] });
+    expect(result.proof.searchSpace.restrictionStatus.find((r) => r.restriction === 'strict_diver_weight')?.binding).toBe(false);
   });
 
   it('real data: config C (Henderson State and two opponents) returns candidates, columns and an improved lineup', async () => {

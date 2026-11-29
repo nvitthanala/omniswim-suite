@@ -266,7 +266,7 @@ The per-event scorer cap is a scoring rule, not an entry rule. Entering over-cap
 
 ### 4.4 Diver weight: strict rule
 
-D3 uses a stricter rule than the code. `teamSizeViolations` counts a swimmer as a diver when they have a dive entry and no relay entry, even if they also swim individual events (`results.ts:1002`). The comment at `results.ts:980` says "whose entries are all diving". The MIP counts a diver only when every entry is a dive. Its weight is then never below the gate's weight, so a feasible MIP solution never raises `scoring_team_size`. The AutoBuilder never earns 2/3 of a spot by adding a dive entry for a swimmer who swims an individual event. See open question 4 and Found.
+D3 uses a stricter rule than the code. `teamSizeViolations` counts a swimmer as a diver when they have a dive entry and no relay entry, even if they also swim individual events (`results.ts:1002`). The comment at `results.ts:980` says "whose entries are all diving". The MIP counts a diver only when every entry is a dive. Its weight is then never below the gate's weight, so a feasible MIP solution never raises `scoring_team_size`. The AutoBuilder never earns 2/3 of a spot by adding a dive entry for a swimmer who swims an individual event. See open question 4 and Found. **Update 2026-11-28 (README R99):** the user confirmed the strict rule for NSISC. `teamSizeViolations` and `rosterSuggest` now count it too, so the MIP, the gate and `scoreMeet` use one rule.
 
 ### 4.5 Session races
 
@@ -664,12 +664,12 @@ A run button, the result kinds, the diff, the explanations, and the proof (prove
 1. **Robust spread.** Chosen: the slower middle of the 5 most recent dated SCY swims in the record range, needing at least 3. A pair with fewer swims is frozen: never added, never dropped, shown as "not enough swims". Why: it uses only real swims and invents no slowdown. The alternative, valuing those pairs at their best time, makes the solver prefer swimmers with no history.
 2. **One swimmer on both the A and B relays of an event** when the preset does not forbid it (NSISC v5 leaves `relaySwimmerOncePerEvent` absent). Chosen: never. Why: no archived NSISC source allows it, NCAA 5-7-1-g forbids it for timed finals, and allowing it makes identical A and B relays.
 3. **The current lineup already breaks a hard rule** (for example an 8th event under a cap of 7). Chosen: return the best legal lineup as `current_infeasible`, with its point change shown even when negative, never as "improved". The alternative is to refuse until the coach fixes the current lineup.
-4. **Diver weight for a swimmer who both dives and swims.** `scoreMeet` counts them at 1/3 when they swim no relay (`results.ts:1002`). Its own comment says only all-diving swimmers count at 1/3 (`:980`). Chosen: the AutoBuilder uses the strict rule, so it never relies on the 1/3. Which rule is correct for NSISC?
+4. **Diver weight for a swimmer who both dives and swims.** `scoreMeet` counts them at 1/3 when they swim no relay (`results.ts:1002`). Its own comment says only all-diving swimmers count at 1/3 (`:980`). Chosen: the AutoBuilder uses the strict rule, so it never relies on the 1/3. Which rule is correct for NSISC? **Answered (R99, 2026-11-28):** the strict rule. A swimmer who swims any event and dives takes a full spot; only an all-diving swimmer takes 1/3.
 5. **Legs 2 to 4 without a flying split.** Chosen: not built, until the flyover setting (R14) lands. Current relays that use flat starts on those legs are still kept as candidates. The alternative is SwimCloud's aggregate: use the flat-start time and accept the `basis_position` flag.
 
 ## 15. Findings about the existing code
 
-1. `results.ts:980` (comment) and `:1002` (code) disagree on who is a diver. `rosterSuggest.ts:726` copies the code's rule.
+1. `results.ts:980` (comment) and `:1002` (code) disagree on who is a diver. `rosterSuggest.ts:726` copies the code's rule. Fixed 2026-11-28 to the R99 rule in all three places.
 2. `sessionLoad.ts:130-139` sums `penaltyPoints` over every swimmer of every team. Any display of it as the own team's penalty is wrong.
 3. D2 3.11 shows `rules?` as optional and describes the behavior when it is absent. `sessionLoad.ts:21` requires `rules`. The `rules ?`/`!rules` branches at `:75-77` and `:93` cannot run under the type.
 4. `optimizerResult.ts:2-3` discards incumbents by design. A gap needs the Model API (section 11).
@@ -886,9 +886,8 @@ Test `cappedLegsDoNotCrowdQ`: the top 12 squads of an event all hold a swimmer w
    `proven_optimal`, or the pair was outside the candidates (or frozen),
    else `objective` (the mode's objective prefers the entered event: rival
    points, robust value, or fewer changes). `strict_diver_rule` is the
-   AutoBuilder's conservative count (section 4.4, user question A4), never a
-   meet rule: `scoreMeet` raises no `scoring_team_size` violation for it,
-   and `roster_add.spotsAfter` uses `scoreMeet`'s count.
+   diver rule of section 4.4. Since R99 (2026-11-28) it is also the meet
+   rule, so `scoreMeet` and `roster_add.spotsAfter` count the same way.
    A frozen robust pair also reads `search_limit`, but no run length enters
    it: U1 shows a skip whose pair is in `proof.searchSpace.frozenPairs` as
    "not enough swims (n)", never as "a longer run may enter it".

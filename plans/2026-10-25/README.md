@@ -120,6 +120,7 @@ Asked after P1. The state file `docs/reference/REDESIGN_2026-10-25_STATE.json` (
 | R96 | A8: goal seek with prefer | Keep refusing goal seek under "prefer", with the reason shown. User, 2026-11-05: "Keep refusing". |
 | R97 | A9: entries with no recorded time | Every mode may replace them; the proposal lists the removal with reason "replaced". User, 2026-11-05: "Allow, list as replaced". |
 | R98 | A10: Accept of a roster swap | Ask at Accept per swimmer, with "tag as non-scorer" preselected. User, 2026-11-05: "Ask each time, non-scorer preselected". |
+| R99 | A4: diver weight | A swimmer who swims any event (individual or relay) and also dives takes a full scoring spot. Only a swimmer whose every entry is diving takes `diverWeight` (1/3). This corrects `scoreMeet`, which counted a diver with an individual swim and no relay at 1/3. User, 2026-11-28: "if they do a swimming event and they also dive, they are counted as a full athlete. only diving is 1/3". |
 
 NSISC is the New South Intercollegiate Swim Conference. The repo's meet data
 labels its meet "New South Championships". It is not the Northern Sun

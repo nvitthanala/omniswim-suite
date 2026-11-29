@@ -498,6 +498,32 @@ describe('suggestScoringRosters (D2 3.14)', () => {
     expect(four.b.spots).toEqual({ numerator: 54, denominator: 3 });
   });
 
+  it('R99 diverWithSwim: a swimmer who dives and swims an individual event is a full spot, so the suggester counts what scoreMeet counts', async () => {
+    // Team B: x dives and swims the 100 free, y swims, z only dives. Size 2 (weight 1/3). R99: x is full, so 1 + 1 + 1/3 = 7/3 spots do not fit.
+    // The old count made x a diver (5/3) and kept all three.
+    const model = build([
+      { id: 'a0', team: 'A', free: 5200 },
+      { id: 'x', team: 'B', free: 4500, dive: 27000 },
+      { id: 'y', team: 'B', free: 4600 },
+      { id: 'z', team: 'B', free: 5300, dive: 26000 },
+    ]);
+    const lu = lineup(ind('A', 'a0', FREE), ind('B', 'x', FREE), ind('B', 'x', DIVE), ind('B', 'y', FREE), ind('B', 'z', DIVE));
+    const rules = rulesOf({ size: 2 });
+    const list = await suggestScoringRosters(
+      { model, lineup: lu, rules, sourcing: SOURCING, coachTags: tags('A', ['a0']), ownTeamId: 'A', targets: [{ teamId: 'B', gender: 'Men' }] },
+      nodeSolver()
+    );
+    const b = suggestedOf(list, 'B');
+    expect(b.method).not.toBe('all_entered');
+    expect(b.tags).toHaveLength(2);
+    expect(b.spots.numerator).toBeLessThanOrEqual(2 * b.spots.denominator);
+    // Every roster of the three that scoreMeet leaves with no scoring_team_size violation is a roster the suggester may pick; the whole three is not.
+    const sizeOf = (ids: readonly string[]) =>
+      scoreMeet(model, lu, [...tags('A', ['a0']), ...tags('B', ids)], rules, SOURCING).violations.filter((v) => v.kind === 'scoring_team_size');
+    expect(sizeOf(['x', 'y', 'z'])).toHaveLength(1);
+    expect(sizeOf(b.tags.map((t) => t.swimmerId))).toEqual([]);
+  });
+
   it('5 monotoneAddition and allEnteredShortcut', async () => {
     // f(S + s) >= f(S) for scoreMeet on the fixtures: the lemma the shortcut rests on.
     for (const seed of [1, 4, 6, 11]) {

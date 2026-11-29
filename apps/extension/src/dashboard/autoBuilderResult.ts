@@ -268,7 +268,7 @@ export function changeSummary(proposal: AutoBuildProposal): string {
 const BINDING: Readonly<Record<'entry_cap' | 'session_load' | 'strict_diver_rule' | 'load_penalty' | 'search_limit' | 'objective' | 'teammates', string>> = {
   entry_cap: 'an entry limit stops it',
   session_load: 'the session load limit stops it',
-  strict_diver_rule: "the AutoBuilder's conservative diver count stops it (not a meet rule)",
+  strict_diver_rule: 'the scoring roster is full: a swimmer who dives and swims takes a full spot',
   load_penalty: 'the extra-race penalty is as large as the points it adds',
   search_limit: 'it was not tried within the search limits, so a longer run may enter it',
   objective: 'the chosen objective prefers the entered events',
@@ -344,7 +344,7 @@ const RESTRICTIONS: Readonly<Record<AutoBuildRestriction, string>> = {
   disjoint_relays: 'a swimmer swims one relay per event',
   relay_leg_bases: 'relay legs use recorded splits',
   held_split_entries: 'split-session entries stay as they are',
-  strict_diver_weight: "the conservative diver count applies (the current lineup breaks it, so the search leaves it out)",
+  strict_diver_weight: 'the diver count applies: only a swimmer who only dives takes the diver weight',
   robust_frozen_pairs: 'robust mode froze pairs with too few swims',
   fixed_relay_events: 'relays with a fixed swimmer stay as entered',
 };

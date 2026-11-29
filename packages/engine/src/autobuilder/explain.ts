@@ -175,8 +175,7 @@ function rosterAddFact(problem: Problem, proposal: AutoBuildProposal, add: AutoB
 
 /**
  * D5 9, why a swimmer is not entered in a higher-ranked event: `entry_cap` when he is at a cap, then `session_load` (a real limit, so
- * `respect` mode only), then `strict_diver_rule` (the AutoBuilder counts a swimmer who dives and swims as a full scoring spot, D5 14.4; real scoring may count
- * him at the diver weight, so this is the AutoBuilder's conservative rule, not a meet rule and not a `scoreMeet` violation), then
+ * `respect` mode only), then `strict_diver_rule` (a swimmer who dives and swims takes a full scoring spot, D5 14.4. This matches `scoreMeet` since R99: only a swimmer whose every entry is a dive takes the diver weight), then
  * `load_penalty` (the prefer-mode penalty of the extra race is as large as the points the entry adds), then, when the entry adds own points and no limit blocks it, `search_limit` (max-own, a proof that is not `proven_optimal`, or a pair outside the candidate columns or frozen in robust mode: the search left it out) or `objective` (a proven optimum of another mode prefers the entered event), and last `teammates` (it adds no own points). `entry_cap`,
  * `session_load` and `load_penalty` read a `scoreMeet` or `sessionLoad` result of the proposal with the entry added. `strict_diver_rule` counts the
  * roster with `rosterSpots(..., strict = true)`.
@@ -197,7 +196,7 @@ function bindingOf(
   const { results: after } = added;
   const before = proposal.evaluation.results.violations;
   const isNew = (v: Violation, base: readonly Violation[]): boolean => !base.some((b) => sameViolation(b, v));
-  // The solver's own size test (D5 4.4): a diver who swims a non-dive event takes a full spot. `scoreMeet` does not see that, so it is not a violation.
+  // The size test (D5 4.4, R99): a diver who swims a non-dive event takes a full spot. This is the `scoreMeet` rule, applied to the lineup with the entry added.
   const { size, weight } = problem.support;
   const scorers = proposal.tagsForScoring
     .filter((t) => t.teamId === req.ownTeamId && t.role === 'scorer' && req.model.swimmers.find((s) => s.swimmerId === t.swimmerId)?.gender === gender)

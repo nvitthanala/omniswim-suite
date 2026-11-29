@@ -220,7 +220,7 @@ describe('the point change, the diff and the explanations', () => {
   const BINDING_TEXT: readonly (readonly [Binding, string])[] = [
     ['entry_cap', 'an entry limit stops it'],
     ['session_load', 'the session load limit stops it'],
-    ['strict_diver_rule', "the AutoBuilder's conservative diver count stops it (not a meet rule)"],
+    ['strict_diver_rule', 'the scoring roster is full: a swimmer who dives and swims takes a full spot'],
     ['load_penalty', 'the extra-race penalty is as large as the points it adds'],
     ['search_limit', 'it was not tried within the search limits, so a longer run may enter it'],
     ['objective', 'the chosen objective prefers the entered events'],

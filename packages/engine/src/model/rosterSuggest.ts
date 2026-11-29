@@ -246,7 +246,8 @@ interface Context {
   readonly swimmerSide: ReadonlyMap<SwimmerId, { teamId: TeamId; gender: Gender }>;
   readonly coachRoles: ReadonlyMap<SwimmerId, ScorerRole>;
   readonly dives: ReadonlySet<SwimmerId>;
-  readonly relays: ReadonlySet<SwimmerId>;
+  /** Swimmers with a swimming entry: a relay leg or an individual non-dive entry. A diver (R99) is in `dives` and not here. */
+  readonly swims: ReadonlySet<SwimmerId>;
   readonly targets: readonly { teamId: TeamId; gender: Gender }[];
 }
 
@@ -618,7 +619,7 @@ export async function suggestScoringRosters(req: RosterSuggestRequest, solve: Lp
   const coachRoles = new Map<SwimmerId, ScorerRole>();
   for (const t of req.coachTags) coachRoles.set(t.swimmerId, t.role);
   const early: Context = {
-    req, support, resolved: [], lineIndex: new Map(), fields: [], entered, swimmerSide, coachRoles, dives: new Set(), relays: new Set(), targets,
+    req, support, resolved: [], lineIndex: new Map(), fields: [], entered, swimmerSide, coachRoles, dives: new Set(), swims: new Set(), targets,
   };
   scoreMeet(req.model, req.lineup, [...req.coachTags, ...fillTags(early, null)], req.rules, req.sourcing);
 
@@ -628,10 +629,11 @@ export async function suggestScoringRosters(req: RosterSuggestRequest, solve: Lp
     .sort((a, b) => cmp(a[0], b[0]))
     .map(([, field]) => ({ gender: (field[0] as Resolved).gender, field }));
   const dives = new Set<SwimmerId>();
-  const relays = new Set<SwimmerId>();
+  const swims = new Set<SwimmerId>();
   for (const r of resolved) {
-    if (r.entry.kind === 'relay') r.swimmerIds.forEach((id) => relays.add(id));
+    if (r.entry.kind === 'relay') r.swimmerIds.forEach((id) => swims.add(id));
     else if (r.event.kind === 'diving') dives.add(r.entry.swimmerId);
+    else swims.add(r.entry.swimmerId);
   }
   const ctx: Context = {
     ...early,
@@ -639,7 +641,7 @@ export async function suggestScoringRosters(req: RosterSuggestRequest, solve: Lp
     lineIndex: new Map(resolved.map((r, i) => [r.key, i])),
     fields,
     dives,
-    relays,
+    swims,
   };
 
   const out: RosterSuggestion[] = [];
@@ -723,7 +725,8 @@ async function suggestOne(ctx: Context, team: TeamId, gender: Gender, solve: LpS
   const key = sideKey(team, gender);
   const side = ctx.entered.get(key) ?? [];
   const den = support.weight.denominator;
-  const weightOf = (id: SwimmerId): number => (ctx.dives.has(id) && !ctx.relays.has(id) ? support.weight.numerator : den);
+  // R99, as `teamSizeViolations` in results.ts: a diver is a swimmer whose every entry is a dive.
+  const weightOf = (id: SwimmerId): number => (ctx.dives.has(id) && !ctx.swims.has(id) ? support.weight.numerator : den);
 
   // Coach tags of this side are pins. A swimmer of the side with no coach tag and an entry is a candidate.
   const pinnedOn: SwimmerId[] = [];

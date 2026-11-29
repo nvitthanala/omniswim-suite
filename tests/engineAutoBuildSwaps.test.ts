@@ -1032,9 +1032,10 @@ describe('slice A9 roster swaps', () => {
         // Independent oracle: the points of the proposal with the swimmer a scorer again, less the proposal's points.
         const kept = [...p.tagsForScoring, tag('A', e.swimmerId)];
         expect(e.marginalPoints, `seed ${seed} ${e.swimmerId}`).toBe(ownOf(fx, p.lineup, kept) - ownOf(fx, p.lineup, p.tagsForScoring));
-        // The roster after the removal, in thirds of a spot: a scorer with a dive entry and no other counts a third (no relay in this world).
+        // The roster after the removal, in thirds of a spot: R99: a scorer whose every entry is a dive counts a third; any other entry makes a full spot (no relay in this world).
         const roster = p.tagsForScoring.filter((t) => t.teamId === 'A' && t.role === 'scorer').map((t) => t.swimmerId);
-        const divers = roster.filter((id) => p.lineup.entries.some((x) => x.kind === 'individual' && x.swimmerId === id && x.eventKey === DIVE)).length;
+        const mineOf = (id: string) => p.lineup.entries.filter((x) => x.kind === 'individual' && x.swimmerId === id);
+        const divers = roster.filter((id) => mineOf(id).some((x) => x.eventKey === DIVE) && mineOf(id).every((x) => x.eventKey === DIVE)).length;
         expect(e.spotsAfter, `seed ${seed} ${e.swimmerId}`).toEqual({ numerator: (roster.length - divers) * 3 + divers, denominator: 3 });
         seen++;
       }

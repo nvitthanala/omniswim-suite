@@ -50,8 +50,8 @@
  * - The per-event caps and the relay limit run on the field without the exhibition entries and the removed
  *   non-scorers.
  * - Scoring-team size (`scorers.scoringTeamSize`, R24): per team and gender, every tagged scorer takes a full spot,
- *   except a swimmer whose only entries are diving, who takes `scorers.diverWeight` of one. A relay swimmer takes a
- *   full spot (R28). An over-size roster adds a `scoring_team_size` violation and is scored as tagged: it is never
+ *   except a swimmer whose only entries are diving, who takes `scorers.diverWeight` of one (R99). A swimmer with any
+ *   swimming entry, individual or relay, takes a full spot (R28, R99). An over-size roster adds a `scoring_team_size` violation and is scored as tagged: it is never
  *   trimmed and the engine never picks who drops.
  * - Entry limits count every entry, as under `'points_pool'`: scorer, non-scorer and exhibition alike, including the legs of an
  *   exhibition relay and of a relay removed by `scorers.relayOverCap` (README R75, which corrects R74). The roster only
@@ -1057,11 +1057,12 @@ function planRoster(resolved: readonly Resolved[], tags: readonly ScorerTag[], r
 }
 
 /**
- * Over-size rosters (README R24, R9, R28). A tagged scorer takes a full spot, except a swimmer whose entries are all
- * diving, who takes `diverWeight` of one. The legacy rule is the precedent: a swimmer with an individual diving row is a
- * diver (`buildRosterMeta`). R28 says a relay swimmer takes a full spot, so a swimmer on any relay is not a diver. A
- * tagged swimmer with no entry is not known to be a diver, so takes a full spot (README R78, which `planRoster` warns of). The sums are whole numbers over the
- * weight's denominator, so no float decides a boundary.
+ * Over-size rosters (README R24, R9, R28, R99). A tagged scorer takes a full spot. The one exception: a scorer whose
+ * every entry is a diving entry takes `diverWeight` of a spot. Any swimming entry, individual or relay, makes the
+ * scorer a full spot (R99: "if they do a swimming event and they also dive, they are counted as a full athlete. only
+ * diving is 1/3"). An entry the scorer lost still counts: a swim removed as a non-scorer or exhibition entry makes the scorer a full
+ * spot, as the entry limits count every entry (R75). A tagged scorer with no entry takes a full spot (R78, which `planRoster` warns of). The sums are
+ * whole numbers over the weight's denominator, so no float decides a boundary.
  */
 function teamSizeViolations(
   resolved: readonly Resolved[],
@@ -1072,14 +1073,16 @@ function teamSizeViolations(
   if (limit === 'unlimited') return [];
   const weight = settled(rules.scorers.diverWeight, 'scorers.diverWeight');
   const dives = new Set<SwimmerId>();
-  const relays = new Set<SwimmerId>();
+  const swims = new Set<SwimmerId>();
   for (const r of resolved) {
-    if (r.entry.kind === 'relay') r.swimmerIds.forEach((id) => relays.add(id));
+    if (r.entry.kind === 'relay') r.swimmerIds.forEach((id) => swims.add(id));
     else if (r.event.kind === 'diving') dives.add(r.entry.swimmerId);
+    else swims.add(r.entry.swimmerId);
   }
   const out: Extract<Violation, { kind: 'scoring_team_size' }>[] = [];
   for (const { teamId, gender, ids } of scorers.values()) {
-    const divers = ids.filter((id) => dives.has(id) && !relays.has(id)).length;
+    // R99: a diver is a scorer with a dive entry and no swimming entry of any kind.
+    const divers = ids.filter((id) => dives.has(id) && !swims.has(id)).length;
     const full = ids.length - divers;
     const numerator = full * weight.denominator + divers * weight.numerator;
     if (numerator > limit * weight.denominator) {

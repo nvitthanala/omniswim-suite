@@ -283,7 +283,9 @@ function expected(fx: Fx, proposal: AutoBuildProposal, o: OracleOpts): AutoBuild
   for (const add of [...proposal.rosterAdds].sort((a, b) => cmp(a.swimmerId, b.swimmerId))) {
     const scorers = [...owned].filter((id) => fx.model.swimmers.find((s) => s.swimmerId === id)?.gender === 'Men');
     const relays = new Set(proposal.lineup.entries.filter((e) => e.kind === 'relay' && e.teamId === 'A').flatMap((e) => (e.kind === 'relay' ? e.legs.map((l) => l.swimmerId) : [])));
-    const divers = scorers.filter((id) => !relays.has(id) && proposal.lineup.entries.some((e) => e.kind === 'individual' && e.swimmerId === id && e.eventKey === DIVE)).length;
+    // R99: a diver has a dive and no other entry, individual or relay.
+    const mineOf = (id: string) => proposal.lineup.entries.filter((e) => e.kind === 'individual' && e.swimmerId === id);
+    const divers = scorers.filter((id) => !relays.has(id) && mineOf(id).some((e) => e.eventKey === DIVE) && mineOf(id).every((e) => e.eventKey === DIVE)).length;
     const weight = (builtinRulePreset('nsisc', 4) as RulePreset).scorers.diverWeight;
     if (weight.state !== 'set') throw new Error('the fixture needs a set diver weight');
     const den = weight.value.denominator;
@@ -573,6 +575,34 @@ describe('autoBuild (D5, slice A8: explanations)', () => {
     const rescored = scoreMeet(fx.model, proposal.lineup, proposal.tagsForScoring, tight, SOURCING);
     const violation = rescored.violations.find((v) => v.kind === 'scoring_team_size' && v.teamId === 'A');
     expect(violation?.kind === 'scoring_team_size' && violation.spots).toEqual(add.spotsAfter);
+  });
+
+  it('7d R99 rosterAddSpots: a rostered swimmer who dives and swims an individual event is a full spot, and spotsAfter equals the scoreMeet spots', async () => {
+    // Like test 7, but D also swims the 100 breast, so D takes a full spot: S, T, D and the new W are four full spots (4 * 3 over 3).
+    const extra: Spec[] = [
+      { id: 'W', team: 'A', swims: { [E4]: one(3700) } },
+      { id: 'R8', team: 'I', swims: { [E4]: one(4500) } },
+      { id: 'D', team: 'A', swims: { [DIVE]: one(25000), [E4]: one(5000) } },
+      { id: 'R6', team: 'G', swims: { [DIVE]: one(24000) } },
+      { id: 'R7', team: 'H', swims: { [DIVE]: one(23000) } },
+    ];
+    const fx = world({ extra, extraTags: [...tags('A', ['D']), ...tags('G', ['R6']), ...tags('H', ['R7']), ...tags('I', ['R8'])], events: [E1, E2, E3, E4, DIVE], current: [ind('A', 'D', DIVE), ind('A', 'D', E4), ind('G', 'R6', DIVE), ind('H', 'R7', DIVE), ind('I', 'R8', E4)] });
+    const proposal = await built(fx);
+    expect(proposal.rosterAdds.map((a) => a.swimmerId)).toEqual(['W']);
+    expect(proposal.explanations).toEqual(expected(fx, proposal, { maxInd: 2 }));
+    const add = adds(proposal.explanations)[0] as RosterAdd;
+    expect(add.spotsAfter).toEqual({ numerator: 4 * 3, denominator: 3 });
+    const tight = requireComplete({ ...(builtinRulePreset('nsisc', 4) as RulePreset), scorers: { ...(builtinRulePreset('nsisc', 4) as RulePreset).scorers, scoringTeamSize: set(1) } });
+    const rescored = scoreMeet(fx.model, proposal.lineup, proposal.tagsForScoring, tight, SOURCING);
+    const violation = rescored.violations.find((v) => v.kind === 'scoring_team_size' && v.teamId === 'A');
+    expect(violation?.kind === 'scoring_team_size' && violation.spots).toEqual(add.spotsAfter);
+  });
+
+  it('7e rosterSpots: a swimmer who dives and swims an individual event is a full spot in both modes', () => {
+    const l = lineup(ind('A', 'D1', DIVE), ind('A', 'D2', DIVE), ind('A', 'D2', E1));
+    const w = { numerator: 1, denominator: 3 };
+    const evs = [meetEvent(DIVE), meetEvent(E1)];
+    for (const strict of [false, true]) expect(rosterSpots(l, ['D1', 'D2'], w, evs, strict)).toEqual({ numerator: 3 + 1, denominator: 3 });
   });
 
   it('7b rosterSpots: a swimmer who dives and swims a relay is a full spot, and a diver alone a fraction', () => {

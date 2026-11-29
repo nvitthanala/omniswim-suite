@@ -485,6 +485,44 @@ describe('scoreMeet under roster eligibility: scoring-team size (README R9, R24,
     expect(sizeViolations(r)).toEqual([{ kind: 'scoring_team_size', teamId: 'T1', gender: 'Men', scorers: 4, divers: 0, spots: { numerator: 12, denominator: 3 }, limit: 3 }]);
   });
 
+  // R99: only a scorer whose every entry is a dive takes the diver weight. Any swimming entry makes a full spot.
+  it('R99: a swimmer with a dive and an individual swim, no relay, takes a full spot', () => {
+    // s0 swims; dv swims and dives; dd only dives. 2 full + 1/3 = 7/3 spots, over a size of 2. The old count (dv as a diver) was 5/3, which fits.
+    const { model } = build([{ id: 's0', team: 'T1' }, { id: 'dv', team: 'T1', dive: 30000 }, { id: 'dd', team: 'T1', dive: 29000 }]);
+    const r = scoreMeet(model, lineup(free('T1', 's0'), free('T1', 'dv'), dive('T1', 'dv'), dive('T1', 'dd')), tags('T1', ['s0', 'dv', 'dd']), nsisc({ size: 2 }), SOURCING);
+    expect(sizeViolations(r)).toEqual([{ kind: 'scoring_team_size', teamId: 'T1', gender: 'Men', scorers: 2, divers: 1, spots: { numerator: 7, denominator: 3 }, limit: 2 }]);
+  });
+
+  it('R99: a swimmer whose only entry is a dive takes the diver weight', () => {
+    const { model } = build([{ id: 's0', team: 'T1' }, { id: 'dd', team: 'T1', dive: 29000 }]);
+    const entries = lineup(free('T1', 's0'), dive('T1', 'dd'));
+    // 1 + 1/3 = 4/3 spots: over a size of 1, within a size of 2.
+    expect(sizeViolations(scoreMeet(model, entries, tags('T1', ['s0', 'dd']), nsisc({ size: 1 }), SOURCING))).toEqual([
+      { kind: 'scoring_team_size', teamId: 'T1', gender: 'Men', scorers: 1, divers: 1, spots: { numerator: 4, denominator: 3 }, limit: 1 },
+    ]);
+    expect(sizeViolations(scoreMeet(model, entries, tags('T1', ['s0', 'dd']), nsisc({ size: 2 }), SOURCING))).toEqual([]);
+  });
+
+  it('R99: a swimmer with a dive and a relay leg, no individual swim, takes a full spot', () => {
+    // a, b, c, dv swim the relay; dv and dd dive. dd is the only diver.
+    const { model } = build([{ id: 'a', team: 'T1' }, { id: 'b', team: 'T1' }, { id: 'c', team: 'T1' }, { id: 'dv', team: 'T1', dive: 30000 }, { id: 'dd', team: 'T1', dive: 29000 }]);
+    const r = scoreMeet(
+      model,
+      lineup(relay('T1', 'A', ['a', 'b', 'c', 'dv']), dive('T1', 'dv'), dive('T1', 'dd')),
+      tags('T1', ['a', 'b', 'c', 'dv', 'dd']),
+      nsisc({ size: 4, mustBeScorers: true }),
+      SOURCING
+    );
+    // 4 full + dd at 1/3 = 13/3, over 4. With dv as a diver it would be 11/3, which fits.
+    expect(sizeViolations(r)).toEqual([{ kind: 'scoring_team_size', teamId: 'T1', gender: 'Men', scorers: 4, divers: 1, spots: { numerator: 13, denominator: 3 }, limit: 4 }]);
+  });
+
+  it('R99: a tagged swimmer with no entry takes a full spot', () => {
+    const { model } = build([{ id: 's0', team: 'T1' }, { id: 'idle', team: 'T1' }]);
+    const r = scoreMeet(model, lineup(free('T1', 's0')), tags('T1', ['s0', 'idle']), nsisc({ size: 1 }), SOURCING);
+    expect(sizeViolations(r)).toEqual([{ kind: 'scoring_team_size', teamId: 'T1', gender: 'Men', scorers: 2, divers: 0, spots: { numerator: 6, denominator: 3 }, limit: 1 }]);
+  });
+
   it('size is counted per team and gender', () => {
     const { model } = build([{ id: 'm0', team: 'T1' }, { id: 'm1', team: 'T1' }, { id: 'w0', team: 'T1', gender: 'Women' }, { id: 'w1', team: 'T1', gender: 'Women' }]);
     const r = scoreMeet(
