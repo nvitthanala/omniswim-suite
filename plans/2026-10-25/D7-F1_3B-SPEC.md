@@ -396,3 +396,23 @@ These override the sections above where they differ.
      - a referenced leadoff is deleted (a dangling seed);
      - the window leadoffs are not added;
      - the unreferenced page leadoffs are not deleted.
+10. **A page split that leg 1 rests on is kept (architect review of
+    sub-slice a, 2026-11-28).** A free relay is reordered by time, so leg 1
+    can be a flying split. In config A, the 400 free relays A and B rest
+    leg 1 on a page split. "Never rewrite leg 1" wins over "delete every
+    `split:*`". The merge keeps that split and lists it in `keptSplits`. A
+    leg 2-4 that rests on the same split is still rewritten. T-S5's "no
+    `split:` id remains" reads "no `split:` id remains except `keptSplits`".
+11. **A window can add an individual event to `model.events`.** A window
+    leadoff or split can name an event the page never listed. The merge
+    appends that event, as the adapter already does for every event a row
+    names. The added event has no entries, so scoring skips it. The
+    AutoBuilder never makes a window leadoff a candidate (`isRankable`), and
+    the session load flags only lineup entries. Reviewed inert by the
+    architect: scoring was reproduced, and the AutoBuilder was inferred from
+    its code.
+12. **Persisted relay-split status (handoff to b1).** The status the merge
+    returns carries `leadoffs`, `skippedLeadoffs`, `removedLeadoffs`,
+    `keptLeadoffs` and `keptSplits`, beyond section 3. `builtUnder` keys are
+    checked strictly. b1's local union and validator must list every one of
+    these keys, or b1 must write a declared projection.

@@ -41,3 +41,8 @@ export type { RosterClassCode, RosterFetchInput, RosterFetchOutcome, RosterFetch
 export { findRosterPagination, readRosterFetch } from './rosterFetch';
 export type { EnrichInput, EnrichMode, EnrichResult, RemovedEntry, RosterEvidence, TeamEnrichment, TeamRosterStatus } from './enrich';
 export { enrichRosterMembership } from './enrich';
+export type { SimulatorEventShape } from './events';
+export type { SplitWindowData, TeamWindowContext, TeamWindowParse, WindowGender } from './teamWindow';
+export { parseTeamWindowResponse } from './teamWindow';
+export type { ChangedLeg, SplitWindowCounts, SplitWindowMerge, SplitWindowStatus, SplitWindowTeam } from './splitMerge';
+export { mergeSplitWindows, SplitMergeError } from './splitMerge';

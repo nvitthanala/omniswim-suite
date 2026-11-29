@@ -122,9 +122,9 @@ import { estimateFlyingLeg, splitScyValue } from '../sourcing/flyover';
 import type { SourcingSettings } from '../sourcing/flyover';
 import type { SessionRef } from '../planner/types';
 import { formatHundredths } from './primitives';
-import type { EventKey, Gender, Hundredths, SwimmerId, TeamId } from './primitives';
+import type { Course, EventKey, Gender, Hundredths, SwimmerId, TeamId, TimeValue } from './primitives';
 import type { Setting } from './provenance';
-import type { Lineup, LineupDisplay, LineupEntry, RelayEntry, ScorerRole, ScorerTag } from './lineup';
+import type { Lineup, LineupDisplay, LineupEntry, RelayEntry, RelayLeg, ScorerRole, ScorerTag } from './lineup';
 import { entryKey } from './lineup';
 import type { DivisionRef, MeetEvent, MeetModel, MeetSwim, MeetSwimmer, RelaySplit } from './meet';
 
@@ -596,6 +596,63 @@ export function resolveLineup(model: MeetModel, lineup: Lineup, index: Index): R
   }
 
   return { resolved, violations, rosterUnknown: [...unknown].sort() };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Relay leg readout                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One relay entry as its legs were valued: the screen reads this to say how each leg got its time (F1.3b, UB1).
+ * `total` is the value `scoreMeet` ranks the relay by (`null`: a leg has no time). `ResultRow` is unchanged.
+ */
+export interface RelayLegReadout {
+  readonly entryKey: string;
+  readonly teamId: TeamId;
+  readonly gender: Gender;
+  readonly eventKey: EventKey;
+  readonly total: Hundredths | null;
+  readonly legs: readonly {
+    readonly swimmerId: SwimmerId;
+    readonly basis: RelayLeg['basis']['kind'];
+    /** The leg's yards value in hundredths. `null`: no time. */
+    readonly value: Hundredths | null;
+    /** How the value was reached, when it is an estimate. Same as `LegEstimate` in `Resolved.legEstimates`. */
+    readonly estimate: LegEstimate | null;
+    /** Set only on a `flyover-estimate` leg that has a value: the flat swim the estimate came from and its yards time (`value` is `scy` minus the flyover). */
+    readonly flat: {
+      readonly swimId: string;
+      readonly recordedCourse: Course;
+      readonly recordedTime: TimeValue | null;
+      readonly scy: Hundredths;
+    } | null;
+  }[];
+}
+
+/**
+ * The legs of every relay entry in `lineup`, valued exactly as `scoreMeet` values them (`resolveLineup` and `readLeg`, one
+ * implementation). It throws what `scoreMeet` throws for an entry it cannot resolve. An individual entry has no row here.
+ */
+export function relayLegReadout(model: MeetModel, lineup: Lineup, sourcing: SourcingSettings): readonly RelayLegReadout[] {
+  const index = buildIndex(model, sourcing);
+  const out: RelayLegReadout[] = [];
+  for (const r of resolveLineup(model, lineup, index).resolved) {
+    const entry = r.entry;
+    if (entry.kind !== 'relay') continue;
+    const expected = expectedLegEvents(r.event);
+    const legs = entry.legs.map((leg, i) => {
+      const read = readLeg(entry, i, r.key, index, expected);
+      const basis = leg.basis;
+      let flat: RelayLegReadout['legs'][number]['flat'] = null;
+      if (basis.kind === 'flyover-estimate' && read.value !== null) {
+        const swim = index.swims.get(basis.swimId) as MeetSwim; // `readLeg` found it, or threw
+        flat = { swimId: swim.swimId, recordedCourse: swim.recordedCourse, recordedTime: swim.recordedTime, scy: scyValue(swim) as Hundredths };
+      }
+      return { swimmerId: leg.swimmerId, basis: basis.kind, value: read.value, estimate: read.estimate ?? null, flat };
+    });
+    out.push({ entryKey: r.key, teamId: entry.teamId, gender: entry.gender, eventKey: entry.eventKey, total: r.value, legs });
+  }
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
