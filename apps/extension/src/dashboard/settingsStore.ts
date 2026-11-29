@@ -5,8 +5,8 @@
  * The dashboard's own settings (D6 section 5): theme, accent and the rival per meet. They are plain `settings` rows read and written
  * through the repo, with a retry when another surface wrote the same row between the read and the write.
  */
-import { flyoverFromSeconds } from '@omniswim/engine';
-import type { RivalRef, SourcingSettings } from '@omniswim/engine';
+import { builtinLcmToScy, flyoverFromSeconds } from '@omniswim/engine';
+import type { LcmToScyPreset, RivalRef, SourcingSettings } from '@omniswim/engine';
 import { createStorageRepo, StaleWriteError } from '../storage';
 import type { ChangeBus, SettingsMap, StorageRepo } from '../storage';
 import type { IDBPDatabase } from 'idb';
@@ -126,6 +126,9 @@ export function saveRival(repo: StorageRepo, meetKey: string, rival: RivalRef | 
   });
 }
 
+/** The built-in LCM to SCY preset the live model converts with (`BUILTIN_LCM_TO_SCY`, the only entry in use). */
+const LIVE_LCM_TO_SCY = { id: 'lcm-scy-swimswam', version: 1 } as const;
+
 /** A season label as the SwimCloud page prints it: `2025-2026`. The storage validator checks the same shape. */
 const SEASON_LABEL = /^\d{4}-\d{4}$/;
 
@@ -150,13 +153,23 @@ export async function saveRosterSeason(repo: StorageRepo, meetKey: string, choic
 
 /**
  * The sourcing settings of one meet, read fresh from storage (F1.3b, D7 decision S). The flyover is one global row (R102). No row means
- * `{state:'unset'}`, never 0 seconds. No include-converted row means off. `lcmToScy` is `null`: no LCM conversion exists until F1.2 (R58).
+ * `{state:'unset'}`, never 0 seconds. No include-converted row means off. `includeConvertedSwims` and `lcmToScy` come from one read of that toggle: on gives the built-in
+ * LCM to SCY preset (the module constant, the same object every call); off gives `null`.
  * Every call returns a new object. The live loader calls this once per load and passes the result down, so nothing reads the rows a second time.
  * A stored flyover that the engine cannot read throws; the storage validator refuses to write one.
  */
 export async function readLiveSourcing(repo: StorageRepo, meetKey: string): Promise<SourcingSettings> {
   const sec = await readSetting(repo, 'flyoverAllowanceSec');
-  return { includeConvertedSwims: await readIncludeConverted(repo, meetKey), lcmToScy: null, flyover: flyoverFromSeconds(sec) };
+  // One read of the toggle feeds both fields, so they cannot disagree. On: the built-in module constant itself (the same object every call).
+  const includeConverted = await readIncludeConverted(repo, meetKey);
+  return { includeConvertedSwims: includeConverted, lcmToScy: includeConverted ? liveLcmToScy() : null, flyover: flyoverFromSeconds(sec) };
+}
+
+/** The one built-in LCM to SCY preset in use. A missing built-in throws: the live loader reports it, and nothing falls back to no conversion. */
+function liveLcmToScy(): LcmToScyPreset {
+  const preset = builtinLcmToScy(LIVE_LCM_TO_SCY.id, LIVE_LCM_TO_SCY.version);
+  if (preset === undefined) throw new Error(`The built-in LCM to SCY preset ${LIVE_LCM_TO_SCY.id} v${LIVE_LCM_TO_SCY.version} is missing.`);
+  return preset;
 }
 
 /**

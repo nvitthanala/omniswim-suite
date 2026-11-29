@@ -90,7 +90,7 @@ export type {
 export { entryKey, stripSwimCloudData } from './model/lineup';
 
 // 3.8 Results and scoring (P2)
-export type { LegEstimate, NotScoredReason, RelayLegReadout, ResultRow, Results, ScoreMeetErrorCode, Violation } from './model/results';
+export type { LegEstimate, LegRecorded, NotScoredReason, RelayLegReadout, ResultRow, Results, ScoreMeetErrorCode, Violation } from './model/results';
 export { expectedLegEvents, relayLegReadout, ScoreMeetError, scoreMeet, stripResultsDisplay } from './model/results';
 
 // 3.14 Suggested opponent rosters (P3.core-c). The solver is injected: the engine takes no `highs` dependency.

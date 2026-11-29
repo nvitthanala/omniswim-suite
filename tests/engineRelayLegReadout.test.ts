@@ -142,6 +142,37 @@ describe('T-R: a synthetic meet with a flyover, a converted split, a converted f
     expect(r).toMatchObject({ entryKey: 'r|T1|400 Freestyle Relay|Men|A', teamId: 'T1', gender: 'Men', eventKey: EVENT });
   });
 
+  it('F1.2 T-R: a converted split and a converted flat swim carry the course and time they were recorded in; no other leg does', () => {
+    // Leg 1 is the converted flat swim s4 (SCM 53.00), leg 2 a flyover on an SCY swim, leg 3 the converted split sp3 (SCM 52.00)
+    // and leg 4 a no-time leg.
+    const lineup = lineupWith([
+      { swimmerId: 'a4', basis: { kind: 'flat-start-swim', swimId: 's4' } },
+      legs[1],
+      legs[2],
+      { swimmerId: 'a1', basis: { kind: 'no-time' } },
+    ]);
+    const [r] = relayLegReadout(model, lineup, sourcing(30));
+    expect(r!.legs[0]).toMatchObject({ basis: 'flat-start-swim', estimate: { kind: 'converted-swim' }, recorded: { course: 'SCM', time: tv(5300) } });
+    expect(r!.legs[2]).toMatchObject({ basis: 'split', estimate: { kind: 'converted-split' }, recorded: { course: 'SCM', time: tv(5200) } });
+    // Not converted, or converted only through a flyover estimate: no recorded field at all.
+    expect(r!.legs[1]).not.toHaveProperty('recorded');
+    expect(r!.legs[3]).not.toHaveProperty('recorded');
+    // A flyover leg on the converted swim keeps its own mark and carries no recorded field (its flat swim holds the recorded time).
+    const flyConverted = lineupWith([legs[0], legs[1], legs[2], legs[3]]);
+    const [f] = relayLegReadout(model, flyConverted, sourcing(30));
+    expect(f!.legs[3]!.estimate).toStrictEqual({ kind: 'flyover', usedConverted: true });
+    expect(f!.legs[3]).not.toHaveProperty('recorded');
+    expect(f!.legs[0]).not.toHaveProperty('recorded');
+  });
+
+  it('F1.2 T-R: an LCM flat swim reports LCM and its own time', () => {
+    const lcmSwim = swim('s5', 'a4', 11000, { recordedCourse: 'LCM', scy: { kind: 'converted', hundredths: 9000, basis: { method: 'swimcloud', displayedText: '1:30.00' }, estimated: true } });
+    const lcmModel = validateMeetModel({ ...model, swims: [...model.swims, lcmSwim] });
+    const lineup = lineupWith([{ swimmerId: 'a4', basis: { kind: 'flat-start-swim', swimId: 's5' } }, legs[1], legs[2], { swimmerId: 'a1', basis: { kind: 'no-time' } }]);
+    const [r] = relayLegReadout(lcmModel, lineup, sourcing(30));
+    expect(r!.legs[0]).toMatchObject({ value: 9000, recorded: { course: 'LCM', time: tv(11000) } });
+  });
+
   it('a flyover leg with the flyover unset has no value, no flat swim, and the relay has no total (never 0)', () => {
     const lineup = lineupWith(legs);
     const [r] = relayLegReadout(model, lineup, { includeConvertedSwims: true, lcmToScy: null, flyover: { state: 'unset' } });

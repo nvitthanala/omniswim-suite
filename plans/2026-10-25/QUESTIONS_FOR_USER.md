@@ -65,6 +65,27 @@ Still open, and they need the user:
   7. **Planner check.** Choose the NSISC rule preset and a session preset.
      Expected: the page panel's outlook fills in, and the orange "Choose
      the meet's OmniSwim rule preset" note goes away.
+- **UL (F1.2 long-course bests, 2026-11-29). Defaults in use; answer to
+  change.** Spec: `plans/2026-10-25/D7-F1_2-SPEC.md` section 10.
+  - **UL-timecode.** SwimCloud marks 3 of the 1894 local long-course
+    rows with `timecode: 5`. Every other row has `null`. Nothing says
+    what 5 means (a relay leadoff, a time trial, a hand time?). Until you
+    answer, OmniSwim drops and counts every long-course row with a
+    non-null `timecode`. What does it mean?
+  - **UL1** Teams fetched: all teams in the meet.
+  - **UL2** Run cap: 150 requests.
+  - **UL3** Skip swimmers who only dive: yes.
+  - **UL4** A best dated outside the meet's record range is never used;
+    it is only listed. SwimCloud gives one best per event, so a slower
+    swim inside the window cannot be found. Long-course swims are mostly
+    summer swims, so expect many swimmers to show "none in range". In
+    the local captures, 229 of 1891 long-course bests fall inside
+    2025-09-01 to 2026-08-31.
+  - **UL5** A best swum for another team (a club or a former school) is
+    kept and labeled.
+  - **UL6** An exhibition swim is kept and flagged.
+  - **U6** "Include converted swims" starts off for each meet.
+
 - **Cursor needs one sign-in:** Orca now starts Cursor Agent, but its
   terminal asks for a browser sign-in. Sign in once in an Orca Cursor
   terminal, then Cursor can review Claude's work again (R83).

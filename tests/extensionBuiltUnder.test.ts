@@ -11,13 +11,16 @@
  *
  * The window statuses in the last block come from a real `mergeSplitWindows` over a SYNTHETIC window (`tests/helpers/splitWindowFixtures.ts`).
  */
-import { afterEach, describe, expect, it } from 'vitest';
-import { flyoverFromSeconds } from '@omniswim/engine';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BUILTIN_LCM_TO_SCY, flyoverFromSeconds } from '@omniswim/engine';
+import type { LcmToScyPreset } from '@omniswim/engine';
 import { mergeSplitWindows } from '@omniswim/swimcloud/browser';
-import type { SplitWindowStatus, TeamRosterStatus } from '@omniswim/swimcloud/browser';
-import { validateRecord } from '../apps/extension/src/storage/validate';
-import { createStorageRepo, openOmniDb } from '../apps/extension/src/storage';
-import type { RelaySplitTeamStatus, RosterTeamStatus, StorageRepo } from '../apps/extension/src/storage';
+import type { LcmSwimmerStatus, SplitWindowStatus, TeamRosterStatus } from '@omniswim/swimcloud/browser';
+import { lcmToScyProblem, validateRecord } from '../apps/extension/src/storage/validate';
+import { createStorageRepo, LCM_BESTS_SWIMMER_STATUSES, openOmniDb } from '../apps/extension/src/storage';
+import type { LcmBestsRecorded, LcmBestsSwimmerStatus, RelaySplitTeamStatus, RosterTeamStatus, StorageRepo } from '../apps/extension/src/storage';
+import { builtUnderOf } from '../apps/extension/src/dashboard/autoBuilderRequest';
+import type { LiveModel } from '../apps/extension/src/dashboard/liveModel';
 import {
   clearSetting,
   readIncludeConverted,
@@ -29,7 +32,7 @@ import {
   saveSplitWindowSeasons,
 } from '../apps/extension/src/dashboard/settingsStore';
 import { freshFactory, steppingClock } from './helpers/extensionDb';
-import { fixtureRecord, fixtureRecords, removeAt, setAt } from './helpers/extensionRecords';
+import { fixtureRecord, fixtureRecords, removeAt, seedFromFixture, setAt, withoutRev } from './helpers/extensionRecords';
 import { adaptedConfigA, fixtureWindowBody, parseOk, UNSET } from './helpers/splitWindowFixtures';
 
 const NEW_KEYS = ['sourcing', 'rosterSeason', 'relaySplits'] as const;
@@ -69,11 +72,161 @@ describe('T-B: builtUnder.sourcing, rosterSeason and relaySplits', () => {
     }
   });
 
-  it('refuses a lcmToScy that is not null, with the F1.2 message, at its path', () => {
-    const bad = withBuiltUnder({ sourcing: { ...sourcing, lcmToScy: { kind: 'table' } } });
-    expect(paths(bad)).toEqual(['$.builtUnder.sourcing.lcmToScy']);
-    expect(messages(bad)).toEqual(['F1.2: needs checkProvenanceSources']);
-    expect(paths(withBuiltUnder({ sourcing: removeAt(sourcing, ['lcmToScy']) }))).toEqual(['$.builtUnder.sourcing.lcmToScy']);
+  describe('F1.2 b1: lcmToScy (spec section 5, amendment 7)', () => {
+    const builtin = (): LcmToScyPreset => structuredClone(BUILTIN_LCM_TO_SCY[0]!.preset) as LcmToScyPreset;
+    const withPreset = (preset: unknown) => withBuiltUnder({ sourcing: { ...sourcing, includeConvertedSwims: true, lcmToScy: preset } });
+    const NO_MATCH = 'lcmToScy matches no built-in LCM to SCY preset';
+    const SHA = 'lcmToScy.rows[0].divisorScaled.provenance.archive: tool archive "data/conversions/swimswam/lcm-to-scy-2026-10-26.json" sha256 does not match the built-in';
+    const mutated = (change: (p: Record<string, any>) => void): unknown => {
+      const p = builtin() as unknown as Record<string, any>;
+      change(p);
+      return p;
+    };
+
+    it('the built-in preset validates, as the module constant and as a clone; null validates', () => {
+      expect(validateRecord('lineups', withPreset(BUILTIN_LCM_TO_SCY[0]!.preset))).toEqual([]);
+      expect(validateRecord('lineups', withPreset(builtin()))).toEqual([]);
+      expect(lcmToScyProblem(null)).toBeNull();
+      expect(lcmToScyProblem(builtin())).toBeNull();
+      expect(validateRecord('lineups', withBuiltUnder({ sourcing }))).toEqual([]);
+    });
+    it('a changed divisor passes provenance but matches no built-in (kills: the deep-equal removed)', () => {
+      const bad = withPreset(mutated((p) => { p.rows[0].divisorScaled.value += 1; }));
+      expect(paths(bad)).toEqual(['$.builtUnder.sourcing.lcmToScy']);
+      expect(messages(bad)).toEqual([NO_MATCH]);
+    });
+    it('a wrong archive sha256 fails with the provenance message (kills: the provenance check removed)', () => {
+      const bad = withPreset(mutated((p) => { p.rows[0].divisorScaled.provenance.archive.sha256 = '0'.repeat(64); }));
+      expect(paths(bad)).toEqual(['$.builtUnder.sourcing.lcmToScy']);
+      expect(messages(bad)).toEqual([`${SHA}`]);
+      expect(lcmToScyProblem(mutated((p) => { p.rows[0].divisorScaled.provenance.archive.sha256 = '0'.repeat(64); }))).toBe(SHA);
+    });
+    it('an unlisted archive path fails with the provenance message', () => {
+      const msg = lcmToScyProblem(mutated((p) => { p.rows[0].divisorScaled.provenance.archive.path = 'data/other.json'; }));
+      expect(msg).toBe('lcmToScy.rows[0].divisorScaled.provenance.archive: tool archive "data/other.json" is not one a built-in sourcing preset cites');
+    });
+    it('a preset that equals no built-in fails: another payloadVersion, a dropped row, an extra row, an extra key, a changed rounding, an unrelated object', () => {
+      const cases: unknown[] = [
+        mutated((p) => { p.payloadVersion = 2; }),
+        mutated((p) => { p.rows.pop(); }),
+        mutated((p) => { p.rows.push(structuredClone(p.rows[0])); }),
+        mutated((p) => { p.extra = 1; }),
+        mutated((p) => { p.rounding.value = 'round'; }),
+        mutated((p) => { p.rows[0].turnHundredths.value += 1; }),
+        { kind: 'table' },
+        [],
+        'lcm-scy-swimswam',
+      ];
+      for (const c of cases) expect(lcmToScyProblem(c), JSON.stringify(c).slice(0, 60)).toBe(NO_MATCH);
+    });
+    it('the deep-equal ignores key order and is not a JSON.stringify compare', () => {
+      const reordered = (o: unknown): unknown => Array.isArray(o) ? o.map(reordered) : o !== null && typeof o === 'object' ? Object.fromEntries(Object.entries(o).reverse().map(([k, v]) => [k, reordered(v)])) : o;
+      const flipped = reordered(builtin());
+      expect(JSON.stringify(flipped)).not.toBe(JSON.stringify(builtin()));
+      expect(lcmToScyProblem(flipped)).toBeNull();
+      // Same keys, one value differs: still a mismatch after the reorder.
+      expect(lcmToScyProblem(reordered(mutated((p) => { p.rows[3].divisorScaled.value -= 1; })))).toBe(NO_MATCH);
+    });
+    it('a preset with a hole where row 0 belongs is not equal to the built-in (every index is compared, not only the present ones)', () => {
+      const holed = mutated((p) => { delete p.rows[0]; });
+      expect(0 in (holed as { rows: unknown[] }).rows).toBe(false);
+      expect((holed as { rows: unknown[] }).rows).toHaveLength(builtin().rows.length);
+      expect(lcmToScyProblem(holed)).not.toBeNull();
+      expect(paths(withPreset(holed))).toEqual(['$.builtUnder.sourcing.lcmToScy']);
+    });
+    it('a hole at any row is refused', () => {
+      for (const i of [0, 5, builtin().rows.length - 1]) {
+        expect(lcmToScyProblem(mutated((p) => { delete p.rows[i]; })), String(i)).not.toBeNull();
+      }
+    });
+    describe('coupling: a stored preset needs includeConvertedSwims true', () => {
+      const withBoth = (includeConvertedSwims: boolean, lcmToScy: unknown) => withBuiltUnder({ sourcing: { ...sourcing, includeConvertedSwims, lcmToScy } });
+      it('toggle on with a preset, and either toggle with null, validate', () => {
+        expect(validateRecord('lineups', withBoth(true, BUILTIN_LCM_TO_SCY[0]!.preset))).toEqual([]);
+        expect(validateRecord('lineups', withBoth(true, null))).toEqual([]);
+        expect(validateRecord('lineups', withBoth(false, null))).toEqual([]);
+      });
+      it('toggle off with a preset fails at the lcmToScy path', () => {
+        const bad = withBoth(false, BUILTIN_LCM_TO_SCY[0]!.preset);
+        expect(paths(bad)).toEqual(['$.builtUnder.sourcing.lcmToScy']);
+        expect(messages(bad)).toEqual(['a preset is stored only when includeConvertedSwims is true']);
+      });
+    });
+    it('a lcmToScy key that is missing still fails at its path', () => {
+      expect(paths(withBuiltUnder({ sourcing: removeAt(sourcing, ['lcmToScy']) }))).toEqual(['$.builtUnder.sourcing.lcmToScy']);
+    });
+    it('a record with the non-null preset round-trips: repo.put, get, validate', async () => {
+      const db = await openOmniDb({ factory: freshFactory(), now: steppingClock(), newId: () => 'lcm-roundtrip' });
+      try {
+        const r = createStorageRepo(db, { now: steppingClock() });
+        await seedFromFixture(r);
+        const record = { ...withPreset(BUILTIN_LCM_TO_SCY[0]!.preset), lineupId: 'lcm-roundtrip-lineup' };
+        await r.put('lineups', withoutRev(record) as never, 'new');
+        const back = await r.get('lineups', 'lcm-roundtrip-lineup');
+        expect(back.found).toBe(true);
+        if (!back.found) return;
+        const stored = back.value as unknown as { builtUnder: { sourcing: { lcmToScy: unknown } } };
+        expect(stored.builtUnder.sourcing.lcmToScy).toEqual(BUILTIN_LCM_TO_SCY[0]!.preset);
+        expect(stored.builtUnder.sourcing.lcmToScy).not.toBe(BUILTIN_LCM_TO_SCY[0]!.preset);
+        expect(validateRecord('lineups', back.value)).toEqual([]);
+      } finally {
+        db.close();
+      }
+    });
+  });
+
+  describe('F1.2 b1: builtUnder.lcmBests', () => {
+    const fetched = (over: Record<string, unknown> = {}) => ({ kind: 'fetched', from: '2025-09-01', to: '2026-08-31', swimmers: { '1001': 'added', '1002': 'none', '1003': 'none-in-range', '1004': 'refused', '1005': 'none-in-meet', '1006': 'not-fetched' }, ...over });
+    it('accepts all three arms, and a fetched record with no swimmers', () => {
+      for (const lcmBests of [{ kind: 'not-fetched' }, { kind: 'refused', reason: "the meet's record range is by season" }, fetched(), fetched({ swimmers: {} }), fetched({ from: '2026-01-01', to: '2026-01-01' })]) {
+        expect(validateRecord('lineups', withBuiltUnder({ lcmBests })), JSON.stringify(lcmBests)).toEqual([]);
+      }
+    });
+    const lcmCases: readonly (readonly [string, unknown, string])[] = [
+      ['an unknown kind', { kind: 'partial' }, '$.builtUnder.lcmBests.kind'],
+      ['not-fetched with a window', { kind: 'not-fetched', from: '2025-09-01' }, '$.builtUnder.lcmBests.from'],
+      ['fetched with an unknown key', fetched({ extra: 1 }), '$.builtUnder.lcmBests.extra'],
+      ['fetched with no swimmers key', (({ swimmers: _s, ...rest }) => rest)(fetched()), '$.builtUnder.lcmBests.swimmers'],
+      ['fetched with no from', (({ from: _f, ...rest }) => rest)(fetched()), '$.builtUnder.lcmBests.from'],
+      ['a date that does not exist', fetched({ to: '2026-02-30' }), '$.builtUnder.lcmBests.to'],
+      ['from after to', fetched({ from: '2026-09-01' }), '$.builtUnder.lcmBests.from'],
+      ['swimmers as a list', fetched({ swimmers: [] }), '$.builtUnder.lcmBests.swimmers'],
+      ['a swimmer status that is not one', fetched({ swimmers: { '1001': 'present' } }), '$.builtUnder.lcmBests.swimmers.1001'],
+      ['a whole-record refused with an unknown key', { kind: 'refused', reason: 'x', extra: 1 }, '$.builtUnder.lcmBests.extra'],
+      ['a whole-record refused with a window', { kind: 'refused', reason: 'x', from: '2025-09-01' }, '$.builtUnder.lcmBests.from'],
+      ['a whole-record refused with no reason', { kind: 'refused' }, '$.builtUnder.lcmBests.reason'],
+      ['a whole-record refused with a reason that is not text', { kind: 'refused', reason: 3 }, '$.builtUnder.lcmBests.reason'],
+      ['a swimmer id key with a leading zero', fetched({ swimmers: { '01001': 'added' } }), '$.builtUnder.lcmBests.swimmers.01001'],
+      ['a swimmer id key that is zero', fetched({ swimmers: { '0': 'added' } }), '$.builtUnder.lcmBests.swimmers.0'],
+      ['a swimmer id key that is text', fetched({ swimmers: { abc: 'added' } }), '$.builtUnder.lcmBests.swimmers.abc'],
+      ['a swimmer id key with a space', fetched({ swimmers: { '10 01': 'added' } }), '$.builtUnder.lcmBests.swimmers.10 01'],
+      ['a swimmer id key that is empty', fetched({ swimmers: { '': 'added' } }), '$.builtUnder.lcmBests.swimmers.'],
+      ['an unknown status on a swimmer in the meet', fetched({ swimmers: { '1001': 'none-in-meat' } }), '$.builtUnder.lcmBests.swimmers.1001'],
+      ['a null lcmBests', null, '$.builtUnder.lcmBests'],
+    ];
+    it.each(lcmCases)('%s fails at its exact path', (_name, lcmBests, path) => {
+      expect(paths(withBuiltUnder({ lcmBests }))).toEqual([path]);
+    });
+    it('accepts not-fetched and none-in-meet as swimmer statuses, so an unfetched swimmer need not be left out', () => {
+      for (const status of ['not-fetched', 'none-in-meet']) {
+        expect(validateRecord('lineups', withBuiltUnder({ lcmBests: fetched({ swimmers: { '1001': status } }) })), status).toEqual([]);
+      }
+    });
+    it('the persisted statuses are the swimcloud-free literal set: one per merge status kind', () => {
+      expect([...LCM_BESTS_SWIMMER_STATUSES].sort()).toEqual(['added', 'none', 'none-in-meet', 'none-in-range', 'not-fetched', 'refused']);
+    });
+    it('every merge status kind is storable, and every stored status is a merge kind (both directions, plus the type check below)', () => {
+      const kinds: LcmSwimmerStatus['kind'][] = ['added', 'none', 'none-in-meet', 'none-in-range', 'not-fetched', 'refused'];
+      const stored: LcmBestsSwimmerStatus[] = [...LCM_BESTS_SWIMMER_STATUSES];
+      expect(new Set(kinds)).toEqual(new Set(stored));
+    });
+    it('builtUnderOf writes not-fetched by default and passes a given record through unchanged', () => {
+      const live = { sourcing, choice: { kind: 'simulator-current' }, enrichment: { teams: [] }, splitWindow: { teams: [] } } as unknown as LiveModel;
+      expect(builtUnderOf(live).lcmBests).toEqual({ kind: 'not-fetched' });
+      const given = fetched() as LcmBestsRecorded;
+      expect(builtUnderOf(live, given).lcmBests).toBe(given);
+      expect(validateRecord('lineups', withBuiltUnder(JSON.parse(JSON.stringify(builtUnderOf(live, given))) as Record<string, unknown>))).toEqual([]);
+    });
   });
 
   const windowStatus = (over: Record<string, unknown> = {}) => ({ kind: 'window', ...counts, ...over });
@@ -150,12 +303,17 @@ describe('the persisted unions and the swimcloud types are assignable in both di
   // A missing or extra key makes one direction fail, and `tsc -p tests/tsconfig.json` (npm run lint) reports it.
   const status: Equal<SplitWindowStatus, RelaySplitTeamStatus> = true;
   const roster: Equal<TeamRosterStatus, RosterTeamStatus> = true;
+  // F1.2 R1: the merge's status kinds and the stored literal are the same set. A merge kind with no stored literal, or a stored literal with no merge kind, fails here.
+  const lcmKinds: Equal<LcmSwimmerStatus['kind'], LcmBestsSwimmerStatus> = true;
+  const lcmToStored = (k: LcmSwimmerStatus['kind']): LcmBestsSwimmerStatus => k;
+  const lcmToMerge = (k: LcmBestsSwimmerStatus): LcmSwimmerStatus['kind'] => k;
   const toStorage = (s: SplitWindowStatus): RelaySplitTeamStatus => s;
   const toSwimcloud = (s: RelaySplitTeamStatus): SplitWindowStatus => s;
   const rosterToStorage = (s: TeamRosterStatus): RosterTeamStatus => s;
   const rosterToSwimcloud = (s: RosterTeamStatus): TeamRosterStatus => s;
   it('compiles in both directions (checked by tsc), and the functions are identities', () => {
-    expect([status, roster]).toEqual([true, true]);
+    expect([status, roster, lcmKinds]).toEqual([true, true, true]);
+    expect([lcmToMerge(lcmToStored('none-in-meet')), lcmToMerge(lcmToStored('not-fetched'))]).toEqual(['none-in-meet', 'not-fetched']);
     const s: SplitWindowStatus = { kind: 'window', ...counts };
     expect(toSwimcloud(toStorage(s))).toBe(s);
     expect(rosterToSwimcloud(rosterToStorage('members'))).toBe('members');
@@ -188,6 +346,51 @@ describe('the settings store', () => {
     const s = await readLiveSourcing(r, 'meet-a');
     expect(s).toStrictEqual({ includeConvertedSwims: false, lcmToScy: null, flyover: { state: 'unset' } });
     expect(s.flyover).not.toEqual({ state: 'set', hundredths: 0 });
+  });
+
+  it('T-S: toggle off gives lcmToScy null and the flag false; on gives the built-in module constant (toBe) and the flag true', async () => {
+    const r = await repo();
+    const off = await readLiveSourcing(r, 'meet-a');
+    expect(off.lcmToScy).toBeNull();
+    expect(off.includeConvertedSwims).toBe(false);
+    await saveIncludeConverted(r, 'meet-a', true);
+    const [on1, on2] = [await readLiveSourcing(r, 'meet-a'), await readLiveSourcing(r, 'meet-a')];
+    const constant = BUILTIN_LCM_TO_SCY[0]!.preset;
+    expect(on1.includeConvertedSwims).toBe(true);
+    expect(on1.lcmToScy).toBe(constant);
+    expect(on2.lcmToScy).toBe(constant);
+    expect(on1).not.toBe(on2);
+    // The toggle is per meet: another meet stays off.
+    expect(await readLiveSourcing(r, 'meet-b')).toStrictEqual({ includeConvertedSwims: false, lcmToScy: null, flyover: { state: 'unset' } });
+    await saveIncludeConverted(r, 'meet-a', false);
+    expect((await readLiveSourcing(r, 'meet-a')).lcmToScy).toBeNull();
+  });
+
+  it('T-S: a live model that carries the preset records the same object in builtUnder.sourcing, and the record validates', async () => {
+    const r = await repo();
+    await saveIncludeConverted(r, 'meet-a', true);
+    const sourcingOn = await readLiveSourcing(r, 'meet-a');
+    const live = { sourcing: sourcingOn, choice: { kind: 'simulator-current' }, enrichment: { teams: [] }, splitWindow: { teams: [] } } as unknown as LiveModel;
+    const built = builtUnderOf(live);
+    expect(built.sourcing).toBe(live.sourcing);
+    expect(built.sourcing.lcmToScy).toBe(BUILTIN_LCM_TO_SCY[0]!.preset);
+    const record = setAt(fixtureRecord('lineups', 0), ['builtUnder'], { ...(fixtureRecord('lineups', 0) as { builtUnder: object }).builtUnder, ...JSON.parse(JSON.stringify(built)) as object });
+    expect(validateRecord('lineups', record)).toEqual([]);
+  });
+
+  it('T-S: a missing built-in throws when the toggle is on, and does not when it is off', async () => {
+    vi.resetModules();
+    vi.doMock('@omniswim/engine', async (importOriginal) => ({ ...(await importOriginal<typeof import('@omniswim/engine')>()), builtinLcmToScy: () => undefined }));
+    try {
+      const store = await import('../apps/extension/src/dashboard/settingsStore');
+      const r = await repo();
+      await expect(store.readLiveSourcing(r, 'meet-a')).resolves.toMatchObject({ lcmToScy: null });
+      await store.saveIncludeConverted(r, 'meet-a', true);
+      await expect(store.readLiveSourcing(r, 'meet-a')).rejects.toThrow(/built-in LCM to SCY preset .* is missing/);
+    } finally {
+      vi.doUnmock('@omniswim/engine');
+      vi.resetModules();
+    }
   });
 
   it('readLiveSourcing returns a fresh object on every call', async () => {
@@ -241,7 +444,6 @@ describe('the settings store', () => {
     expect(await readIncludeConverted(r, 'meet-b')).toBe(false);
     expect((await readLiveSourcing(r, 'meet-a')).includeConvertedSwims).toBe(true);
     expect((await readLiveSourcing(r, 'meet-b')).includeConvertedSwims).toBe(false);
-    expect((await readLiveSourcing(r, 'meet-a')).lcmToScy).toBeNull();
     const row = (value: unknown) => ({ key: 'includeConvertedSwimsByMeet', value, rev: 1, updatedAt: '2026-11-28T00:00:00.000Z' });
     expect(validateRecord('settings', row({ m: false }))).toEqual([]);
     for (const bad of ['yes', 1, null]) expect(validateRecord('settings', row({ m: bad })).map((i) => i.path)).toEqual(['$.value.m']);

@@ -5,9 +5,9 @@
  * The extra SwimCloud requests the overlay may make, and the only place that builds their URLs
  * (D7 section 3). Pure: this file imports nothing, so the overlay, the docked panel and tests share it.
  *
- * Every path here is same-origin, a plain GET, and one of two shapes: a team-window simulator call
- * (recon item 5) or a team roster page (packages/swimcloud/src/crawlPlan.ts, teamRosterUrl and
- * teamSeasonRosterUrl). `targetForPath` is the inverse. The queue refuses any target whose path does
+ * Every path here is same-origin, a plain GET, and one of three shapes: a team-window simulator call
+ * (recon item 5), a team roster page (packages/swimcloud/src/crawlPlan.ts, teamRosterUrl and
+ * teamSeasonRosterUrl) or one swimmer's fastest times (F1.2). `targetForPath` is the inverse. The queue refuses any target whose path does
  * not survive `fetchPathFor` then `targetForPath` then `fetchPathFor` unchanged, so it can never send
  * a URL this file did not build.
  */
@@ -33,7 +33,13 @@ export type RosterTarget = {
   readonly season: { readonly kind: 'server-current' } | { readonly kind: 'option'; readonly value: string; readonly label: string };
 };
 
-export type FetchTarget = TeamWindowTarget | RosterTarget;
+/** `GET /api/swimmers/{id}/profile_fastest_times/`, one swimmer's fastest swim per event and course (F1.2). No query. */
+export type SwimmerBestsTarget = {
+  readonly kind: 'swimmer-bests';
+  readonly swimmerId: string;
+};
+
+export type FetchTarget = TeamWindowTarget | RosterTarget | SwimmerBestsTarget;
 export type FetchFeature = 'roster' | 'lcm' | 'split-window' | 'extended-window';
 export const FETCH_FEATURES: readonly FetchFeature[] = ['roster', 'lcm', 'split-window', 'extended-window'];
 
@@ -67,6 +73,11 @@ function need(ok: boolean, what: string): void {
 
 /** The path and query for a target. Throws a `RangeError` for a field that is not a plain token. The only URL builder. */
 export function fetchPathFor(t: FetchTarget): string {
+  // Each kind checks its own fields: a swimmer target has no team and no gender.
+  if (t.kind === 'swimmer-bests') {
+    need(TEAM_ID.test(t.swimmerId), 'swimmerId');
+    return `/api/swimmers/${t.swimmerId}/profile_fastest_times/`;
+  }
   need(TEAM_ID.test(t.teamId), 'teamId');
   need(GENDERS.includes(t.gender), 'gender');
   if (t.kind === 'team-window') {
@@ -84,6 +95,7 @@ export function fetchPathFor(t: FetchTarget): string {
 const WINDOW_PATH = /^\/api\/teams\/(\d+)\/simulator\/\?start_date=([^&]*)&end_date=([^&]*)&eventgender=([^&]*)&eventcourse=([^&]*)&divecourse=6&time_to_use=([^&]*)$/;
 const ROSTER_CURRENT_PATH = /^\/team\/(\d+)\/roster\/\?gender=([^&]*)$/;
 const ROSTER_SEASON_PATH = /^\/team\/(\d+)\/roster\/\?page=1&gender=([^&]*)&season_id=([^&]*)&sort=name$/;
+const BESTS_PATH = /^\/api\/swimmers\/(\d+)\/profile_fastest_times\/$/;
 
 /**
  * The inverse of `fetchPathFor`. `null` for anything else: another path, another key order, an extra
@@ -99,6 +111,8 @@ export function targetForPath(path: string): FetchTarget | null {
     target = { kind: 'team-roster', teamId: m[1]!, gender: m[2] as SimGender, season: { kind: 'server-current' } };
   } else if ((m = ROSTER_SEASON_PATH.exec(path))) {
     target = { kind: 'team-roster', teamId: m[1]!, gender: m[2] as SimGender, season: { kind: 'option', value: m[3]!, label: '' } };
+  } else if ((m = BESTS_PATH.exec(path))) {
+    target = { kind: 'swimmer-bests', swimmerId: m[1]! };
   }
   if (!target) return null;
   try {

@@ -72,6 +72,20 @@ function windowProblem(contentType: string, body: string): string | null {
   return null;
 }
 
+/** Why a swimmer-bests `200` is not a JSON array of objects, or null when it is one. `[]` is a real answer: a swimmer with no swims. */
+function bestsProblem(contentType: string, body: string): string | null {
+  if (contentType.split(';')[0]?.trim().toLowerCase() !== 'application/json') return `content type is "${contentType}", not application/json`;
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return 'the body is not JSON';
+  }
+  if (!Array.isArray(json)) return 'the JSON is not an array';
+  if (!json.every((row) => typeof row === 'object' && row !== null && !Array.isArray(row))) return 'the JSON array holds a value that is not an object';
+  return null;
+}
+
 /**
  * Why a roster `200` is not a SwimCloud roster page, or null when it is one (precedent:
  * legacy/extensions/swimcloud-companion/src/multiTeamDriver.ts:374 `looksLikeChallengePage`). A real page prints the season select and
@@ -84,6 +98,22 @@ function rosterProblem(body: string): string | null {
   if (!SEASON_SELECT.test(body)) return 'the page has no season_id select';
   if (!SEASON_HEADING.test(body) && !NO_ROSTERS.test(body)) return 'the page has neither a "Season ..." heading nor "No rosters found"';
   return null;
+}
+
+/** The body check of each kind. An exhaustive switch: a new kind fails to compile here until it names its own check. */
+function bodyProblem(target: FetchTarget, contentType: string, body: string): string | null {
+  switch (target.kind) {
+    case 'team-window':
+      return windowProblem(contentType, body);
+    case 'team-roster':
+      return rosterProblem(body);
+    case 'swimmer-bests':
+      return bestsProblem(contentType, body);
+    default: {
+      const unreachable: never = target;
+      throw new Error(`classifyFetchResponse: unknown target kind ${JSON.stringify(unreachable)}`);
+    }
+  }
 }
 
 /**
@@ -119,7 +149,7 @@ export function classifyFetchResponse(target: FetchTarget, r: FetchResponseView,
   }
   const contentType = r.headers.get('content-type') ?? '';
   if (r.body === null) return stop('unexpected-status', status, 'no body was read for a 200');
-  const why = target.kind === 'team-window' ? windowProblem(contentType, r.body) : rosterProblem(r.body);
+  const why = bodyProblem(target, contentType, r.body);
   if (why) return stop('challenge', status, why);
   return { kind: 'deliver', finalPath: got.pathname + got.search, contentType, body: r.body };
 }

@@ -462,6 +462,14 @@ interface LegRead {
   readonly eventMismatch?: true;
   /** How the value was reached, when it is an estimate (see `LegEstimate`). */
   readonly estimate?: LegEstimate;
+  /** The time and course the swim or split was recorded in, set with a `converted-split` or `converted-swim` estimate when the recorded time exists. */
+  readonly recorded?: LegRecorded;
+}
+
+/** A converted leg's own-course time, as the swim or split states it. */
+export interface LegRecorded {
+  readonly course: Course;
+  readonly time: TimeValue;
 }
 
 function readFlyoverLeg(leg: RelayEntry['legs'][number], basis: { readonly swimId: string }, position: number, key: string, index: Index, expected: readonly EventKey[] | null): LegRead {
@@ -506,6 +514,7 @@ function readLeg(entry: RelayEntry, position: number, key: string, index: Index,
         eventKey: swim.eventKey,
         ...(position === 0 ? {} : { offPosition: true as const }),
         ...(swim.scy.kind === 'converted' ? { estimate: { kind: 'converted-swim' } as const } : {}),
+        ...(swim.scy.kind === 'converted' && swim.recordedTime !== null ? { recorded: { course: swim.recordedCourse, time: swim.recordedTime } } : {}),
       };
     }
     case 'split': {
@@ -519,7 +528,11 @@ function readLeg(entry: RelayEntry, position: number, key: string, index: Index,
       const division = index.divisions.get(entry.teamId);
       if (division === undefined) return fail('unresolved_team', `${key}: team "${entry.teamId}" is not in the model`, key);
       const value = splitScyValue(split, division, entry.gender, index.sourcing);
-      return { value, eventKey: split.legEventKey, ...(value === null ? {} : { estimate: { kind: 'converted-split' } as const }) };
+      return {
+        value,
+        eventKey: split.legEventKey,
+        ...(value === null ? {} : { estimate: { kind: 'converted-split' } as const, ...(split.course === null ? {} : { recorded: { course: split.course, time: split.split } }) }),
+      };
     }
   }
 }
@@ -619,6 +632,8 @@ export interface RelayLegReadout {
     readonly value: Hundredths | null;
     /** How the value was reached, when it is an estimate. Same as `LegEstimate` in `Resolved.legEstimates`. */
     readonly estimate: LegEstimate | null;
+    /** Set only on a `converted-split` or `converted-swim` leg: the course and time the swim or split was recorded in. Absent on every other leg. */
+    readonly recorded?: LegRecorded;
     /** Set only on a `flyover-estimate` leg that has a value: the flat swim the estimate came from and its yards time (`value` is `scy` minus the flyover). */
     readonly flat: {
       readonly swimId: string;
@@ -648,7 +663,7 @@ export function relayLegReadout(model: MeetModel, lineup: Lineup, sourcing: Sour
         const swim = index.swims.get(basis.swimId) as MeetSwim; // `readLeg` found it, or threw
         flat = { swimId: swim.swimId, recordedCourse: swim.recordedCourse, recordedTime: swim.recordedTime, scy: scyValue(swim) as Hundredths };
       }
-      return { swimmerId: leg.swimmerId, basis: basis.kind, value: read.value, estimate: read.estimate ?? null, flat };
+      return { swimmerId: leg.swimmerId, basis: basis.kind, value: read.value, estimate: read.estimate ?? null, ...(read.recorded === undefined ? {} : { recorded: read.recorded }), flat };
     });
     out.push({ entryKey: r.key, teamId: entry.teamId, gender: entry.gender, eventKey: entry.eventKey, total: r.value, legs });
   }

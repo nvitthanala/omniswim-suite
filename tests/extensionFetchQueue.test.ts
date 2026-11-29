@@ -173,7 +173,7 @@ describe('fetch protocol constants and paths (D7 section 3)', () => {
       '/api/teams/58/simulator/?end_date=2026-08-31&start_date=2025-09-01&eventgender=M&eventcourse=L&divecourse=6&time_to_use=fastest',
       '/api/teams/58/simulator/?start_date=2025-09-01&end_date=2026-08-31&eventgender=M&eventcourse=L&divecourse=5&time_to_use=fastest',
       '/api/teams/58/simulator/?start_date=2025-9-1&end_date=2026-08-31&eventgender=M&eventcourse=L&divecourse=6&time_to_use=fastest',
-      '/api/swimmers/1/profile_fastest_times/', '/api/seasonchoices/',
+      '/api/swimmers/1/times_by_event/', '/api/seasonchoices/',
     ]) expect(targetForPath(other), other).toBeNull();
   });
 

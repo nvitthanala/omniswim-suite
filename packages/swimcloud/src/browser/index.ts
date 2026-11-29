@@ -46,3 +46,7 @@ export type { SplitWindowData, TeamWindowContext, TeamWindowParse, WindowGender 
 export { parseTeamWindowResponse } from './teamWindow';
 export type { ChangedLeg, SplitWindowCounts, SplitWindowMerge, SplitWindowStatus, SplitWindowTeam } from './splitMerge';
 export { mergeSplitWindows, SplitMergeError } from './splitMerge';
+export type { LcmBest, SwimmerBestsContext, SwimmerBestsData, SwimmerBestsParse } from './swimmerBests';
+export { parseSwimmerBests } from './swimmerBests';
+export type { LcmCrossTeam, LcmMerge, LcmOutside, LcmSwimmerRow, LcmSwimmerStatus } from './lcmMerge';
+export { LcmMergeError, mergeLcmBests } from './lcmMerge';

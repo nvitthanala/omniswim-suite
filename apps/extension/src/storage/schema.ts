@@ -13,7 +13,7 @@
  * has no row. No type here has a default that stands in for a missing competition value.
  */
 import type { DBSchema, IndexNames, StoreKey, StoreNames, StoreValue } from 'idb';
-import type { FlyoverSetting, Gender, IsoTime as EngineIsoTime, Lineup, LoadPreference, MeetSwimmer, RulePreset, SessionPreset, ScorerTag, ReportFacts, RivalRef } from '@omniswim/engine';
+import type { FlyoverSetting, Gender, LcmToScyPreset, IsoTime as EngineIsoTime, Lineup, LoadPreference, MeetSwimmer, RulePreset, SessionPreset, ScorerTag, ReportFacts, RivalRef } from '@omniswim/engine';
 
 export const DB_NAME = 'omniswim';
 export const DB_VERSION = 2;
@@ -122,13 +122,33 @@ export type RelaySplitTeamStatus =
   | { readonly kind: 'refused'; readonly reason: string };
 
 /**
+ * The per-swimmer outcomes `builtUnder.lcmBests` records: one literal per kind of the merge's `LcmSwimmerStatus` (a test pins the two equal in both
+ * directions). A local literal: this folder imports nothing from the swimcloud package. `added` always means at least one swim was added.
+ */
+export const LCM_BESTS_SWIMMER_STATUSES = ['added', 'none', 'none-in-range', 'none-in-meet', 'refused', 'not-fetched'] as const;
+export type LcmBestsSwimmerStatus = (typeof LCM_BESTS_SWIMMER_STATUSES)[number];
+/**
+ * `not-fetched`: no swimmer was fetched. `refused`: the meet's record range is not a date range, so no swimmer could be used (the merge refuses them
+ * all); `reason` says why. `fetched`: the window the merge filtered with and one status for every snapshot swimmer.
+ */
+export type LcmBestsRecorded =
+  | { readonly kind: 'not-fetched' }
+  | { readonly kind: 'refused'; readonly reason: string }
+  | { readonly kind: 'fetched'; readonly from: string; readonly to: string; readonly swimmers: Readonly<Record<string, LcmBestsSwimmerStatus>> };
+
+/**
  * What a saved lineup or snapshot was built under, beyond the rules and the schedule (F1.3b, D7 section 3). Every field is optional on a stored
  * record: an absent field means "not recorded" (a record saved before F1.3b). No reader may turn an absent field into the simulator sourcing or
  * into Simulator (current). A record saved now always writes all three.
  */
 export interface BuiltUnderRecorded {
-  /** `lcmToScy` is `null` until F1.2 lands; the validator refuses anything else. */
-  readonly sourcing: { readonly includeConvertedSwims: boolean; readonly lcmToScy: null; readonly flyover: FlyoverSetting };
+  /** `lcmToScy` is `null` (no LCM conversion) or the full built-in preset. The validator (`lcmToScyProblem`) refuses any value that equals no built-in. */
+  readonly sourcing: { readonly includeConvertedSwims: boolean; readonly lcmToScy: LcmToScyPreset | null; readonly flyover: FlyoverSetting };
+  /**
+   * What the fetched long-course bests did (F1.2 b1, spec section 5). Absent means "not recorded" (a record saved before F1.2). `not-fetched`: no
+   * swimmer's bests were loaded. `fetched`: the date window the bests were filtered to, and one status per snapshot swimmer.
+   */
+  readonly lcmBests?: LcmBestsRecorded;
   readonly rosterSeason:
     | { readonly kind: 'simulator-current' }
     | { readonly kind: 'season'; readonly label: string; readonly teams: Readonly<Record<string, RosterTeamStatus>> };

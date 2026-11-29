@@ -23,13 +23,13 @@
  * and `validateLineup` below check shape only (keys, types, enums). Replace them with the engine
  * parsers when P5 lands.
  */
-import { entryKey, flyoverFromSeconds, isDivingEvent, parseReportFacts, parseRulePreset, parseSessionPreset, parseTimeText, RulePresetError } from '@omniswim/engine';
+import { BUILTIN_LCM_TO_SCY, entryKey, flyoverFromSeconds, isDivingEvent, parseReportFacts, parseRulePreset, parseSessionPreset, parseTimeText, RulePresetError } from '@omniswim/engine';
 import type { RulePreset, SessionPreset } from '@omniswim/engine';
 import { parseLoadPreference } from './sessionPreference';
 import { InvalidRecordError } from './errors';
 import type { ValidationIssue } from './errors';
 import { publishedSourceProblem, toolArchiveProblem } from './sourceManifests';
-import { CLASS_YEARS, PAYLOAD_VERSION, ROSTER_TEAM_STATUSES } from './schema';
+import { CLASS_YEARS, LCM_BESTS_SWIMMER_STATUSES, PAYLOAD_VERSION, ROSTER_TEAM_STATUSES } from './schema';
 import type { SettingsMap, UserStore } from './schema';
 
 /** Internal: thrown by a check, caught by `validateRecord`. */
@@ -439,10 +439,48 @@ const SETTING_VALUES: { readonly [K in keyof SettingsMap]: (v: unknown, path: st
 /* builtUnder (F1.3b)                                                         */
 /* -------------------------------------------------------------------------- */
 
+/** Structural equality of two plain JSON values: same own keys (any order), same array lengths, same primitives. Never `JSON.stringify`. */
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    // `every` skips holes, so a sparse array could match a dense one. Every index is read.
+    for (let i = 0; i < a.length; i += 1) {
+      if (i in a !== (i in b) || !jsonEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (isObj(a) && isObj(b)) {
+    const ka = Object.keys(a);
+    return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k], b[k]));
+  }
+  return Object.is(a, b);
+}
+
+/**
+ * Why a stored `builtUnder.sourcing.lcmToScy` is not storable, or `null` when it is (F1.2 b1, spec section 5 and amendment 7). `null` is fine (no
+ * LCM conversion). Any other value must pass `checkProvenanceSources` and must structurally equal the `preset` of some built-in LCM to SCY entry.
+ * The preset carries no id or version, so the built-in list is scanned: a value that matches none is a problem. A wrong archive sha256 reports the
+ * provenance message; a changed divisor reports the no-match message.
+ */
+export function lcmToScyProblem(v: unknown): string | null {
+  if (v === null) return null;
+  try {
+    checkProvenanceSources(v, 'lcmToScy');
+  } catch (error) {
+    if (error instanceof Fail) return `${error.path}: ${error.message}`;
+    throw error;
+  }
+  if (BUILTIN_LCM_TO_SCY.some((b) => jsonEqual(v, b.preset))) return null;
+  return 'lcmToScy matches no built-in LCM to SCY preset';
+}
+
 function builtUnderSourcing(raw: unknown, path: string): void {
   const o = keys(raw, path, ['includeConvertedSwims', 'lcmToScy', 'flyover']);
-  bool(o.includeConvertedSwims, `${path}.includeConvertedSwims`);
-  if (o.lcmToScy !== null) fail(`${path}.lcmToScy`, 'F1.2: needs checkProvenanceSources');
+  const includeConverted = bool(o.includeConvertedSwims, `${path}.includeConvertedSwims`);
+  const lcmProblem = lcmToScyProblem(o.lcmToScy);
+  if (lcmProblem !== null) fail(`${path}.lcmToScy`, lcmProblem);
+  // `readLiveSourcing` sets both from one read of the toggle, so a preset with the toggle off is a record no build can write.
+  if (o.lcmToScy !== null && includeConverted !== true) fail(`${path}.lcmToScy`, 'a preset is stored only when includeConvertedSwims is true');
   const f = isObj(o.flyover) ? o.flyover : fail(`${path}.flyover`, 'expected an object');
   const state = oneOf(f.state, `${path}.flyover.state`, ['unset', 'set'] as const);
   if (state === 'unset') keys(f, `${path}.flyover`, ['state']);
@@ -503,6 +541,29 @@ function builtUnderRelaySplits(raw: unknown, path: string): void {
   for (const [teamId, status] of Object.entries(teams)) {
     str(teamId, `${path}.teams key`);
     relaySplitTeamStatus(status, `${path}.teams.${teamId}`);
+  }
+}
+
+const SWIMMER_ID_KEY = /^[1-9][0-9]*$/;
+
+/** `builtUnder.lcmBests` (F1.2 b1, spec section 5). Strict keys on every arm. A swimmer status is one of `LCM_BESTS_SWIMMER_STATUSES`; a key is a SwimCloud id. */
+function builtUnderLcmBests(raw: unknown, path: string): void {
+  if (!isObj(raw)) return fail(path, 'expected an object');
+  const kind = oneOf(raw.kind, `${path}.kind`, ['not-fetched', 'refused', 'fetched'] as const);
+  if (kind === 'not-fetched') {
+    keys(raw, path, ['kind']);
+    return;
+  }
+  if (kind === 'refused') {
+    str(keys(raw, path, ['kind', 'reason']).reason, `${path}.reason`);
+    return;
+  }
+  const o = keys(raw, path, ['kind', 'from', 'to', 'swimmers']);
+  dateRange(o, path);
+  const swimmers = isObj(o.swimmers) ? o.swimmers : fail(`${path}.swimmers`, 'expected an object keyed by swimmer id');
+  for (const [swimmerId, status] of Object.entries(swimmers)) {
+    if (!SWIMMER_ID_KEY.test(swimmerId)) fail(`${path}.swimmers.${swimmerId}`, 'a swimmer id key is a whole number of 1 or more with no leading zero');
+    oneOf(status, `${path}.swimmers.${swimmerId}`, LCM_BESTS_SWIMMER_STATUSES);
   }
 }
 
@@ -609,7 +670,7 @@ const RECORD_CHECKS: { readonly [S in UserStore]: (raw: unknown, path: string) =
       o.builtUnder,
       `${path}.builtUnder`,
       ['rulePreset', 'rulePresetValues'],
-      ['rulePresetRev', 'sessionPreset', 'sessionPresetRev', 'sessionPresetValues', 'sourcing', 'rosterSeason', 'relaySplits']
+      ['rulePresetRev', 'sessionPreset', 'sessionPresetRev', 'sessionPresetValues', 'sourcing', 'rosterSeason', 'relaySplits', 'lcmBests']
     );
     presetRef(b.rulePreset, `${path}.builtUnder.rulePreset`);
     if (b.rulePresetRev !== undefined) rev(b.rulePresetRev, `${path}.builtUnder.rulePresetRev`);
@@ -620,6 +681,7 @@ const RECORD_CHECKS: { readonly [S in UserStore]: (raw: unknown, path: string) =
     if (b.sourcing !== undefined) builtUnderSourcing(b.sourcing, `${path}.builtUnder.sourcing`);
     if (b.rosterSeason !== undefined) builtUnderRosterSeason(b.rosterSeason, `${path}.builtUnder.rosterSeason`);
     if (b.relaySplits !== undefined) builtUnderRelaySplits(b.relaySplits, `${path}.builtUnder.relaySplits`);
+    if (b.lcmBests !== undefined) builtUnderLcmBests(b.lcmBests, `${path}.builtUnder.lcmBests`);
     origin(o.origin, `${path}.origin`);
     rev(o.rev, `${path}.rev`);
     isoTime(o.createdAt, `${path}.createdAt`);

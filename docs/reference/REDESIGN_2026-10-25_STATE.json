@@ -267,26 +267,42 @@
               "id": "a+a1",
               "agent": "executor",
               "scope": "shared/fetchProtocol.ts, overlay/fetchQueue.ts, packages/swimcloud/src/browser/{swimmerBests,lcmMerge,index}.ts, engine results.ts (relayLegReadout recorded)",
-              "status": "in progress",
+              "status": "done (commit pending at write time)",
               "mustInclude": [
                 "real-data parse check over local captures (counts only, nothing committed)"
-              ]
+              ],
+              "review": "docs/reference/F1_2_A_B1_ARCHITECT_REVIEW.md",
+              "realData": "173/173 captures accepted, 0 refused; 1894 LCM rows, 229 in 2025-09-01..2026-08-31"
             },
             {
               "id": "b1",
               "agent": "executor",
               "scope": "storage/{schema,validate}.ts, settingsStore.ts, autoBuilderRequest.ts",
-              "status": "in progress",
+              "status": "done (commit pending at write time)",
               "mustInclude": [
-                "lcmToScyProblem looks up builtin by record id+version",
+                "lcmToScyProblem deep-equals any BUILTIN_LCM_TO_SCY preset (amendment 7; replaced amendment 5)",
                 "readLiveSourcing: includeConvertedSwims and lcmToScy from one read"
+              ],
+              "api": "lcmToScyProblem(v):string|null (amendment 7: deep-equal any BUILTIN_LCM_TO_SCY preset); builtUnderOf(live, lcmBests = {kind:not-fetched}); readLiveSourcing toggle-on -> builtin constant (toBe); LcmBestsRecorded, LCM_BESTS_SWIMMER_STATUSES",
+              "forB2": [
+                "B2-2 catch must report readLiveSourcing missing-builtin throw as {kind:error}",
+                "live key already includes lcmToScy (liveModel.ts:109)",
+                "pass the real LcmBestsRecorded to builtUnderOf"
               ]
             },
             {
               "id": "b2",
               "agent": "executor",
               "scope": "dashboard/lcmBestsPlan.ts, lcmBestsFlow.ts, liveModel.ts, main.tsx",
-              "status": "pending"
+              "status": "pending",
+              "hardConditions": "see F1_2_A_B1_ARCHITECT_REVIEW.md section Hard conditions for b2 (7 items)",
+              "mustInclude": [
+                "hard condition 4: missing builtin gets its own error type and message, not the flyover text",
+                "handle none-in-meet and the whole-record refused arm in the stored record and the live key",
+                "a snapshot swimmer whose gender maps to neither M nor F is refused visibly, never defaulted",
+                "a single-swimmer fetch path in the flow for the Fetch again button",
+                "owed tests: T-L3, T-K, T-Plan, populated-cache half of T-S"
+              ]
             },
             {
               "id": "c",
@@ -386,7 +402,11 @@
       "harness flake: 3 failures on 2 different steps (s3-workers.spec.ts:861 variant 1; panel-chart toBeVisible), each only while other jobs ran; always passes alone; CI green. Run the harness alone.",
       "harness theme sweep opens 5 of 6 docked tabs; the Rosters tab (incl. Relay splits) has never been checked visually",
       "dashboard shows raw eventKey labels (relay readout, changed legs, roster-removed list); no event display-name helper in apps/extension (engine lib has formatCompactEventLabel, frozen)",
-      "an individual entry with a null seed re-resolves silently once a reload drops its lcm: swims (F1.2 architect finding); any future stored-lineup re-score must check builtUnder.lcmBests"
+      "an individual entry with a null seed re-resolves silently once a reload drops its lcm: swims (F1.2 architect finding); any future stored-lineup re-score must check builtUnder.lcmBests",
+      "bridgeSchema.ts:204 date check has no NaN guard (bad month throws instead of failing validation); predates F1.2; bridge bundle pinned at 5784 B"
+    ],
+    "userQuestions2026_11_29": [
+      "what does SwimCloud timecode 5 mean? 3 local LCM rows carry it; F1.2 drops and counts any LCM row with a non-null timecode"
     ]
   },
   "decisions": "plans/2026-10-25/README.md#decisions-user-2026-10-25",

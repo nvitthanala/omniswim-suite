@@ -310,3 +310,12 @@ Out of scope: F1.1, SCM (U2), `times_by_event` (U3),
    - UL1 to UL6 defaults are built. Under UL4, most college swimmers'
      long-course bests are summer swims that may fall outside the window,
      so "none in range" will be common. The user is told.
+7. **Amendment 5 replaced (b1 executor finding, lead ruling).**
+   `LcmToScyPreset` is `{payloadVersion, rows, rounding}` and holds no id
+   or version (`lcmToScy.ts:30`), so a stored preset cannot name its
+   builtin. `lcmToScyProblem` accepts a non-null value only when it
+   passes `checkProvenanceSources` and structurally deep-equals the
+   `preset` of some entry in `BUILTIN_LCM_TO_SCY`. A value that matches
+   no builtin is a problem. A v1 record stays valid after a v2 builtin is
+   added, as long as v1 stays in the list. `engineBuiltinVersions.test.ts`
+   pins the builtin's hash, so the list cannot drift silently.
