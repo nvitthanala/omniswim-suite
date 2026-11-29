@@ -22,16 +22,15 @@ Still open, and they need the user:
 - **A6 (part 2, still open): the small-field 1650 session.** The results
   PDF prints no session times, so it cannot answer this. Morning or
   evening for a 1650 field of 8 or fewer?
-- **E4 live checks need your hands (2026-11-28).** The extension is loaded
-  and the build is right (ID and path confirmed). Claude in Chrome cannot
-  drive a tab that holds the OmniSwim docked panel: its debugger and the
-  panel's iframe cannot share a tab. Run these in Chrome yourself and
-  report what you see. Turn Claude in Chrome off for these checks: with it
-  attached, the docked panel's iframe was missing, and that was not proven
-  to be our bug.
+- **E4 live checks need your hands (updated 2026-11-29).** The extension is
+  loaded and the build is right (ID and path confirmed). Claude in Chrome
+  cannot drive a tab that holds the OmniSwim docked panel, so run these in
+  Chrome yourself and report what you see. Turn Claude in Chrome off for
+  these checks: with it attached, the docked panel's iframe went missing,
+  and that was not proven to be our bug.
   0. On `chrome://extensions`, click **Reload** on the OmniSwim card. The
-     `dist` folder now holds the R99 diver rule (the commit after
-     `ec6f2c84`).
+     `dist` folder now holds commit `5f3a3ffa` (R99 diver rule, F1.3b split
+     windows and the Relay splits section).
   1. Open `https://www.swimcloud.com/meetsimulator/?event=1|50|Y|1&teams=58`.
      Add one opponent team. The docked OmniSwim panel appears on the page by
      itself (the toolbar button opens a full dashboard tab instead).
@@ -42,13 +41,28 @@ Still open, and they need the user:
   2. **Check 12 (roster season refresh).** In the panel, open the
      **Rosters** tab. Under **Roster season**, choose `2025-2026`. Expected,
      without a page reload: the Score tab's note and the page panel's
-     **Athlete outlook** update. Then choose **Simulator (current)** again.
+     **Swimmer outlook** update. Then choose **Simulator (current)** again.
   3. **Check 9 (roster fetch from the extension).** In **Rosters**, tick
      **Allow these requests when I click Fetch**. Click **Fetch rosters**.
      Expected: one request about every 3 seconds, a status per team, and no
      Cloudflare page. If a challenge or a 403 appears, stop and tell me.
-     Untick the box afterwards.
-  4. **Planner check.** Choose the NSISC rule preset and a session preset.
+  4. **Split window (first real data for the new parser).** Still in
+     **Rosters**, scroll to **Relay splits**. Leave **Window length** at 2
+     seasons and click **Fetch splits**. Expected: one request per team,
+     about 3 seconds apart. Then each team row reads "Window ... to ...: N
+     splits and M leadoffs added", or "no splits found in this window", or
+     "The window is not used: <reason>". Copy each team's line to me. A
+     refusal is useful too: its reason tells me what the real response
+     looked like. Stop on a challenge or a 403. Untick the fetch box
+     afterwards.
+  5. **Flyover.** In **Relay splits**, type `0.3` in **Flyover (seconds)**
+     and save. Expected: legs without a flying split now read "est. ...
+     minus a flyover of 0.30 s". Clear the box and save to go back to unset.
+  6. **Theme check.** Look at **Rosters**, then **Relay splits**, in Dark,
+     Light and a custom accent. Check that the "est." badge and the grey
+     "still used by the page lineup" text stay readable. No test covers
+     this tab's look.
+  7. **Planner check.** Choose the NSISC rule preset and a session preset.
      Expected: the page panel's outlook fills in, and the orange "Choose
      the meet's OmniSwim rule preset" note goes away.
 - **Cursor needs one sign-in:** Orca now starts Cursor Agent, but its
@@ -268,8 +282,8 @@ the approved LCM route (one request per team) returns only swims recorded
 for that team, and recon got zero LCM rows from it. So converted LCM swims
 need U1.
 
-- **U1.** Fetch cross-team LCM swims per swimmer (about 120 requests, 6
-  minutes, for 3 teams)? Default: no; show "no LCM swims" honestly.
+- **U1 (answered: R103, per swimmer).** Fetch cross-team LCM swims per
+  swimmer (about 120 requests, 6 minutes, for 3 teams)? Was default: no.
 - **U2.** Also fetch SCM swims (one more request per team)? Default: no.
 - **U3.** Fetch per-swimmer dated history for transfers, former members and
   robust mode? Default: no.

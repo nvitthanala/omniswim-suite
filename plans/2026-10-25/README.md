@@ -124,6 +124,7 @@ Asked after P1. The state file `docs/reference/REDESIGN_2026-10-25_STATE.json` (
 | R100 | E4: live check | The extension is loaded unpacked in Chrome. Run the live checks and confirm the loaded build matches HEAD. User, 2026-11-28: "its loaded, run the checks and make sure ive loaded the correct version into chrome". |
 | R101 | UB2: window leadoffs | The split window's relay leadoffs replace the page's leadoffs for a fetched team, not only the legs 2-4 splits. User, 2026-11-28: "Replace leadoffs too". A page leadoff the lineup still points at (an individual seed or a relay leg) is kept and listed, so no entry loses its seed (D7-F1_3B-SPEC.md, amendment 9). |
 | R102 | UB3: flyover scope | The flyover allowance is one global setting on the existing `flyoverAllowanceSec` key. User, 2026-11-28: "One global setting". |
+| R103 | U1: LCM route for F1.2 | Fetch long-course swims per swimmer, through `/api/swimmers/{id}/profile_fastest_times/` (one best per event and course, dated, cross-team; recon 2026-10-26, no challenge). About 120 requests (6 minutes) for 3 teams, on click only, paced by the fetch queue. User, 2026-11-29: "Per swimmer (Recommended)". |
 
 NSISC is the New South Intercollegiate Swim Conference. The repo's meet data
 labels its meet "New South Championships". It is not the Northern Sun

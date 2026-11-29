@@ -4,12 +4,12 @@
   "restartHandoff": {
     "writtenAt": "2026-11-29",
     "readFirst": "This block is the current picture. Older blocks below are history; where they disagree, this block and git log win.",
-    "head": "654ced41 (F1.3b sub-slice b2) on nvitthanala/extension-redesign",
+    "head": "5f3a3ffa (F1.3b c) on nvitthanala/extension-redesign",
     "gatesAtHead": {
-      "status": "green at 654ced41 (lead solo rerun 2026-11-28); CI green at 654ced41",
+      "status": "green at 5f3a3ffa (lead solo rerun 2026-11-29); CI green at 5f3a3ffa",
       "buildExtension": "npm run build:extension",
       "lint": "npm run lint",
-      "vitest": "SKIP_BUDGET_ENV=local npx vitest run --maxWorkers=4 -> 227 files, 3948 tests",
+      "vitest": "SKIP_BUDGET_ENV=local npx vitest run --maxWorkers=4 -> 228 files, 3967 tests",
       "npmTest": "npm test -> 65",
       "golden": "npx tsx tests/coreReviewGoldenHarness.ts && git diff --exit-code docs/reference/golden-after-F1.json",
       "mutation": "npx vitest run tests/mutation -> 413",
@@ -17,7 +17,7 @@
       "lpBaseline": "bash tests/fixtures/lp-baseline/lpBaseline.sh check -> 5 identical",
       "bundleLeak": "grep -l \"none_found_within_limits\\|restoreIdleRemovals\" apps/extension/dist/*.js lists only autobuilder.worker.js (do not grep for HiGHS: false hits)",
       "bridgeBytes": 5784,
-      "ci": "PR #8 CI green at 654ced41 (run 46230040793, 21m4s, every step success)"
+      "ci": "PR #8 CI green at 5f3a3ffa (run 46233648916, 24m19s, every step success)"
     },
     "phases": {
       "P0-P3": "done (P3 open items are user questions B1-B3, C1)",
@@ -235,7 +235,7 @@
             {
               "id": "c",
               "agent": "worker",
-              "status": "done (commit pending at write time)",
+              "status": "done",
               "scope": "rosterTab Relay splits section, CSS, copy",
               "mustInclude": [
                 "replacement Rosters tab copy for what season mode does (b1 deleted the old refusal sentence in rosterTab.tsx)",
@@ -249,16 +249,18 @@
                 "no include-converted toggle (UB5)",
                 "keep data-osx-athlete-outlook attribute; change text only"
               ],
-              "review": "advisor diff audit (cross-model; worker is Sonnet). Lead fix: no derived flyover allowance when unset"
+              "review": "advisor diff audit (cross-model; worker is Sonnet). Lead fix: no derived flyover allowance when unset",
+              "commit": "5f3a3ffa"
             }
           ],
           "afterC": "add a split-window step to E4 (reload, tick posture, fetch default 2 seasons, report statuses, stop on challenge/403); step 0 names the final commit"
         },
         "F1.2": {
-          "status": "pending",
+          "status": "architect spec next",
           "mustInclude": [
             "relay readout: a converted split shows both its recorded time and its yards time (spec section 4); today relaySplitsSection shows only the yards time"
-          ]
+          ],
+          "decision": "R103: per-swimmer route via /api/swimmers/{id}/profile_fastest_times/"
         },
         "F1.1": {
           "status": "pending"
